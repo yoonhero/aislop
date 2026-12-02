@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "HiBulb",
-  "version": "0.8.15",
+  "version": "0.8.16",
   "description": "A local reading pen with equation highlights, margin notes, and a contextual notebook.",
   "author": "ysh",
   "homepage_url": "https://github.com/yoonhero/aislop/tree/main/pastel-pen",
@@ -46,6 +46,7 @@
         "note-preview.js",
         "sticky.js",
         "scrollbar.js",
+        "corner.js",
         "content.js"
       ],
       "css": [

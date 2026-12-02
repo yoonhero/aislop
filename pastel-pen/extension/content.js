@@ -12,7 +12,7 @@
   const css = el("link");
   css.rel = "stylesheet";
   css.href = browser.runtime.getURL("overlay.css");
-  css.addEventListener("load", schedule);
+  css.addEventListener("load", () => { syncDock(); schedule(); });
   root.append(css);
 
   function button(label, action, className) {
@@ -48,9 +48,8 @@
   });
   const track = scrollUI.rail;
   const dock = el("div", "dock");
-  dock.hidden = true;
   dock.role = "group";
-  dock.ariaLabel = "HiBulb";
+  dock.ariaLabel = "HiBulb tools";
   const penMenu = el("div", "pen-menu");
   penMenu.id = "pen-settings";
   penMenu.hidden = true;
@@ -61,7 +60,9 @@
   bulbRays.classList.add("bulb-rays");
   bulbRays.setAttribute("d", "M12 1.5v2M4.4 4.6l1.4 1.4m12.4 0 1.4-1.4M2 10.5h2m16 0h2");
   bulb.querySelector("svg").append(bulbRays);
-  const scopeButton = iconButton("Highlight scope", "m7 10 5 5 5-5",
+  const penState = el("span", "pen-state");
+  bulb.append(penState);
+  const scopeButton = iconButton("Highlight scope", "m7 14 5-5 5 5",
     () => setMenu(penMenu.hidden), "scope-toggle");
   scopeButton.ariaExpanded = "false";
   scopeButton.setAttribute("aria-controls", penMenu.id);
@@ -93,6 +94,7 @@
   scopeHint.hidden = true;
   penMenu.append(penPower, scopes, scopeHint);
   dock.append(bulb, scopeButton, notebook, penMenu);
+  const corner = PastelCorner.create({ dock, rail: track, menu: penMenu, closeMenu: () => setMenu(false), onChange: schedule });
   const tray = el("div", "tray");
   tray.hidden = true;
   tray.setAttribute("role", "group");
@@ -137,7 +139,11 @@
   const stickyCSS = css.cloneNode();
   stickyCSS.href = browser.runtime.getURL("sticky.css");
   const stickyLayer = el("div", "sticky-layer");
-  root.append(stickyCSS, marks, pins, stickyLayer, track, dock, tray);
+  root.append(stickyCSS, marks, pins, stickyLayer, track, corner.element, tray);
+  // Firefox reinjects content scripts into open tabs on update, leaving their old DOM behind.
+  for (const previous of document.querySelectorAll(":root > #pastel-pen")) {
+    if (previous.shadowRoot?.querySelector('link[rel="stylesheet"]')?.href === css.href) previous.remove();
+  }
   document.documentElement.append(shadow);
 
   let data = read();
@@ -158,9 +164,6 @@
   let startPointer;
   let touchSelection = false;
   let selectionTimer;
-  const dockDelay = 8000;
-  let dockTimer = null;
-  let dockReady = false;
   let powerPending = false;
 
   const observer = new MutationObserver(() => {
@@ -203,25 +206,8 @@
   }
 
   function syncDock() {
-    if (page() !== url) return refresh();
-    const canReveal = !document.hidden && !document.fullscreenElement;
-    if (!canReveal || dockReady) {
-      clearTimeout(dockTimer);
-      dockTimer = null;
-    } else if (dockTimer === null) {
-      dockTimer = setTimeout(() => {
-        dockTimer = null;
-        if (page() !== url) return refresh();
-        dockReady = !document.hidden && !document.fullscreenElement;
-        syncDock();
-      }, dockDelay);
-    }
-    const hidden = !dockReady || Boolean(document.fullscreenElement);
-    if (dock.hidden !== hidden) {
-      dock.hidden = hidden;
-      if (hidden && !penMenu.hidden) setMenu(false);
-      schedule();
-    }
+    corner.element.hidden = !css.sheet || document.hidden || Boolean(document.fullscreenElement);
+    if (corner.element.hidden) corner.reset();
   }
 
   function scopeEnabled(target) {
@@ -246,6 +232,7 @@
   function syncScope() {
     const on = scopeEnabled(scope);
     bulb.ariaPressed = String(enabled);
+    penState.textContent = enabled ? "Pen on" : "Pen off";
     bulb.title = enabled ? "Turn pen off for this page" : "Turn pen on for this page";
     penPower.textContent = on ? "Turn pen off" : "Turn pen on";
     penPower.ariaLabel = penPower.textContent + (scope === "domain" ? " for this domain" : " for this page");
@@ -277,7 +264,7 @@
     const explicit = pageStyles.map(({ colorScheme }) => colorScheme).find((scheme) => scheme === "light" || scheme === "dark");
     const surface = pageStyles.map(({ backgroundColor }) => /^rgb\((\d+), (\d+), (\d+)\)$/.exec(backgroundColor)).find(Boolean);
     const brightness = surface && (surface[1] * .2126 + surface[2] * .7152 + surface[3] * .0722);
-    shadow.style.colorScheme = explicit || (surface ? (brightness < 128 ? "dark" : "light") : "light dark");
+    shadow.style.setProperty("color-scheme", explicit || (surface ? (brightness < 128 ? "dark" : "light") : "light dark"), "important");
   }
 
   function refresh() {
@@ -286,11 +273,8 @@
     if (current !== url) {
       for (const note of notes.values()) dropNote(note);
       dismissSelection();
-      setMenu(false);
+      corner.reset();
       scopeInitialized = false;
-      dockReady = false;
-      clearTimeout(dockTimer);
-      dockTimer = null;
       url = current;
     }
     syncDock();
@@ -446,7 +430,8 @@
       const rect = card.getBoundingClientRect();
       return rect.bottom > 0 && rect.top < height;
     });
-    const dockBounds = dock.hidden ? [] : [dock.getBoundingClientRect()];
+    const dockBounds = dock.inert ? [] : [dock.getBoundingClientRect()];
+    if (!penMenu.hidden) dockBounds.push(penMenu.getBoundingClientRect());
     const controls = [...dockBounds, ...openNotes.map(({ card }) => card.querySelector(".sticky-head").getBoundingClientRect())];
     if (!track.hidden) controls.push(track.getBoundingClientRect());
     if (range || editing) {
@@ -561,7 +546,6 @@
   }
 
   addEventListener("pointerdown", (event) => {
-    if (!penMenu.hidden && !event.composedPath().includes(dock)) setMenu(false);
     if (!event.composedPath().includes(track)) scrollUI.close();
     if (!enabled || event.composedPath().includes(shadow) || event.button !== 0 ||
         event.target.closest?.("input,textarea,[contenteditable=true]")) return;
@@ -603,6 +587,7 @@
       setMenu(false, true);
       return;
     }
+    if (corner.close(true)) return;
     const note = [...notes.values()].find(({ card }) => card.contains(root.activeElement));
     if (note) foldNote(note);
     else dismissSelection();

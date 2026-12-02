@@ -3,7 +3,7 @@
 HiBulb은 같은 확장 ID를 유지하고 Firefox의 자체 배포 업데이트 채널을 사용한다. 업데이트 주소는 확장 매니페스트의 `browser_specific_settings.gecko.update_url`에 있다.
 
 1. Mozilla Add-ons 개발자 계정에서 자체 배포 서명용 API 자격 증명을 발급받는다. GitHub 저장소의 Actions secrets에 `AMO_JWT_ISSUER`와 `AMO_JWT_SECRET`을 등록한다.
-2. 배포할 커밋의 `pastel-pen/extension/manifest.json`에서 버전을 올리고, 같은 버전의 태그를 푸시한다. 현재 후보의 태그는 `pastel-pen-v0.8.12`이다.
+2. 직전 배포 커밋에서 `pastel-pen/extension/manifest.json`의 버전을 올리고, 같은 버전의 `hibulb-release/<버전>` 브랜치나 `pastel-pen-v<버전>` 태그를 푸시한다.
 3. GitHub Actions에서 서명과 게시가 끝나면 [업데이트 채널](https://github.com/yoonhero/aislop/releases/tag/pastel-pen-updates)의 서명된 XPI를 Firefox의 확장 관리자에서 기존 설치 위에 한 번 설치한다. 0.8.2에는 업데이트 주소가 없으므로 이 단계가 필요하다.
 4. 다음 릴리스부터는 Firefox가 업데이트를 확인한다. 실제 수신을 검증할 때는 더 높은 버전을 배포한 뒤 확장 관리자의 업데이트 확인을 실행한다.
 

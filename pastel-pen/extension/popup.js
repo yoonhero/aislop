@@ -32,6 +32,7 @@ async function boot() {
   }
   $("pageLabel").textContent = url ? (new URL(url).hostname || "Local file") : "Protected browser page";
   scope.disabled = toggle.disabled = !url;
+  $("cornerHint").hidden = !url;
   scope.onchange = render;
   toggle.onclick = async () => {
     data = read(await write("scope", { scope: scope.value, url, enabled: toggle.ariaPressed !== "true" }));
