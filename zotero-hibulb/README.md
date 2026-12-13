@@ -1,12 +1,18 @@
 # 사족 · Zotero
 
-[Zotero 10.0.x용 사족 0.2.0 내려받기](https://github.com/yoonhero/aislop/releases/download/hibulb-zotero-updates/hibulb-zotero-0.2.0.xpi?download=1)
+[Zotero 10.0.x용 사족 0.2.1 내려받기](https://github.com/yoonhero/aislop/releases/download/hibulb-zotero-updates/hibulb-zotero-0.2.1.xpi?download=1)
 
 HiBulb를 사용 중이면 기존 플러그인을 그대로 두세요. 자동 업데이트를 켜 둔 Zotero는 다음 확인 때 사족을 받습니다. 직접 확인하려면 도구 → 플러그인 → 톱니바퀴 → 업데이트 확인을 선택하세요. 같은 플러그인 ID와 업데이트 주소를 사용하며 기존 주석, 메모 배치, 연결 코드, 문헌 연결을 유지합니다.
 
 ## Firefox와 연결
 
 [Firefox용 사족](https://github.com/yoonhero/aislop/releases/tag/pastel-pen-updates)에서 Zotero 자동 동기화를 열고 Zotero 설정 → 사족의 연결 코드를 입력하세요. 이미 연결되어 있다면 이 단계는 건너뛰세요. 기존 컬렉션의 문서를 다시 가져올 필요가 없습니다. 새 서재를 만들 때는 ‘사족 · Firefox’라는 이름을 사용합니다. 코드와 주석 데이터는 공개하지 마세요.
+
+## 0.2.1에서 달라진 점
+
+- Firefox에서 표시를 지우면 이미 열린 Zotero 리더에서도 표시와 메모가 사라집니다.
+- Zotero에서 연결된 표시를 지우면 Firefox용 사족 0.9.2 이상이 다음 동기화 때 삭제를 반영합니다. Firefox는 두 앱이 실행 중일 때 30초마다 확인합니다. 그사이 도착한 수정으로 삭제한 표시가 다시 생기지 않습니다.
+- 플러그인이 확인한 개별 주석 삭제만 전송합니다. 과거에 지웠던 주석이나 서재에서 보이지 않는 문서를 추측해 삭제하지 않습니다.
 
 ## 0.2.0에서 달라진 점
 
@@ -33,7 +39,7 @@ HiBulb를 사용 중이면 기존 플러그인을 그대로 두세요. 자동 �
 python3 zotero-hibulb/build.py dist
 ```
 
-Zotero 10.0.10의 격리된 프로필에서 PDF·웹 스냅샷·EPUB을 점검했다. [배포 전 검증 절차](https://github.com/yoonhero/aislop/blob/hibulb-zotero-v0.2.0/zotero-hibulb/TESTING.md)
+Zotero 10.0.10의 격리된 프로필에서 PDF·웹 스냅샷·EPUB을 점검했다. [배포 전 검증 절차](https://github.com/yoonhero/aislop/blob/hibulb-zotero-v0.2.1/zotero-hibulb/TESTING.md)
 
 Markdown/KaTeX 번들은 같은 저장소의 `pastel-pen/note-renderer`에서 생성한다. 패키지의 vendor 디렉터리에 해당 번들의 라이선스 고지가 포함되어 있다.
 

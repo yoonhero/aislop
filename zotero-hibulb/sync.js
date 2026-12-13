@@ -104,36 +104,71 @@ var FirefoxSync = (() => {
     const {start,end}=bounds,text=index.text;
     return {start,end,exact:text.slice(start,end),prefix:text.slice(Math.max(0,start-80),start),suffix:text.slice(end,end+80)};
   }
-  async function pull(ids) {
-    if(!Array.isArray(ids))return 400;
-    const known=new Set(ids),updates=[];
-    const collection=firefoxCollection();
-    for(const parent of collection?.getChildItems()||[]){
-      if(!parent.isRegularItem())continue;
+  function* snapshots() {
+    for(const parent of firefoxCollection()?.getChildItems()||[]){
+      if(!parent.isRegularItem()||parent.deleted)continue;
       for(const aid of parent.getAttachments()){
         const att=Zotero.Items.get(aid);
         if(att.attachmentContentType!=='text/html')continue;
         const page=att.getRelationsByPredicate(predicate).find(v=>v.startsWith('urn:hibulb:page:'));
-        if(!page)continue;
-        let source;
-        for(const annotation of att.getAnnotations()){
-          if(annotation.annotationType!=='highlight')continue;
-          const relation=annotation.getRelationsByPredicate(predicate).find(v=>v.startsWith(recordURI('')));
-          const id=relation?relation.slice(recordURI('').length):'zotero-'+annotation.key;
-          const record={id,note:annotation.annotationComment||'',color:annotation.annotationColor};
-          if(!known.has(id)){
-            try {
-              source ||= documentIndex(await Zotero.File.getContentsAsync(await att.getFilePathAsync()));
-              const anchor=exportRange(source,JSON.parse(annotation.annotationPosition));
-              if(!anchor?.exact.trim())continue;
-              Object.assign(record,anchor,{url:page.slice('urn:hibulb:page:'.length),title:parent.getField('title'),
-                quote:annotation.annotationText||anchor.exact,createdAt:Zotero.Date.sqlToISO8601(annotation.dateAdded),
-                paper:record.color,folded:!record.note});
-            }catch(error){Zotero.logError(error);continue;}
-          }
-          if(!relation){annotation.addRelation(predicate,recordURI(id));await annotation.saveTx();}
-          updates.push(record);
+        if(page)yield {parent,att,page};
+      }
+    }
+  }
+  // Erasing an annotation also erases its relations. Remember the link before
+  // Zotero signals deletion, and persist only confirmed deletions across restarts.
+  const tracked=new Map(), removedKey=id=>'extensions.hibulb.removed.'+id;
+  const wasRemoved=id=>Services.prefs.getBoolPref(removedKey(id),false);
+  const recordID=a=>a.getRelationsByPredicate(predicate).find(v=>v.startsWith(recordURI('')))?.slice(recordURI('').length);
+  function track(annotation,id=recordID(annotation)) {
+    if(!id||annotation.deleted)return;
+    tracked.set(annotation.id,{id,attachment:annotation.parentID});
+    if(wasRemoved(id))Services.prefs.clearUserPref(removedKey(id));
+  }
+  function notify(event,type,ids) {
+    if(event!=='delete'&&event!=='trash')return;
+    for(const itemID of ids){
+      const link=tracked.get(itemID);
+      if(!link)continue;
+      tracked.delete(itemID);
+      const att=Zotero.Items.get(link.attachment);
+      const parent=att?.parentID&&Zotero.Items.get(att.parentID);
+      if(!parent||att.deleted||parent.deleted)continue;
+      Services.prefs.setBoolPref(removedKey(link.id),true);
+    }
+  }
+  async function pull({known:ids,includeRemoved}) {
+    if(!Array.isArray(ids))return 400;
+    const known=new Set(ids),updates=[];
+    for(const {parent,att,page} of snapshots()){
+      let source;
+      for(const annotation of att.getAnnotations()){
+        if(annotation.annotationType!=='highlight')continue;
+        const relation=recordID(annotation);
+        const id=relation||'zotero-'+annotation.key;
+        if(relation)track(annotation,id);
+        const record={id,note:annotation.annotationComment||'',color:annotation.annotationColor};
+        if(!known.has(id)){
+          try {
+            source ||= documentIndex(await Zotero.File.getContentsAsync(await att.getFilePathAsync()));
+            const anchor=exportRange(source,JSON.parse(annotation.annotationPosition));
+            if(!anchor?.exact.trim())continue;
+            Object.assign(record,anchor,{url:page.slice('urn:hibulb:page:'.length),title:parent.getField('title'),
+              quote:annotation.annotationText||anchor.exact,createdAt:Zotero.Date.sqlToISO8601(annotation.dateAdded),
+              paper:record.color,folded:!record.note});
+          }catch(error){Zotero.logError(error);continue;}
         }
+        if(!relation){
+          annotation.addRelation(predicate,recordURI(id));
+          await annotation.saveTx();
+          track(annotation,id);
+        }
+        updates.push(record);
+      }
+    }
+    if(includeRemoved){
+      for(const id of known){
+        if(wasRemoved(id)&&!await linked(recordURI(id)))updates.push({id,removed:true});
       }
     }
     return [200,'application/json',JSON.stringify(updates)];
@@ -143,7 +178,19 @@ var FirefoxSync = (() => {
       typeof item.quote!=='string'||!/^#[0-9a-f]{6}$/i.test(item.color)||typeof (item.note??'')!=='string')return 400;
     const url=canonical(item.url), identity=recordURI(item.id);
     let annotation=await linked(identity);
-    if(removed){if(annotation){annotation.deleted=true;await annotation.saveTx();}return 204;}
+    if(removed){
+      if(annotation){
+        const {key,parentID}=annotation;
+        annotation.deleted=true;
+        await annotation.saveTx();
+        // Trash is reversible, but only an erase refreshes Zotero's open readers.
+        for(const reader of Zotero.Reader._readers.slice()){
+          if(reader.itemID===parentID)await reader.unsetAnnotations([key]).catch(e=>Zotero.logError(e));
+        }
+      }
+      return 204;
+    }
+    if(!annotation&&wasRemoved(item.id))return 204;
     let att=annotation && Zotero.Items.get(annotation.parentID);
     if(!annotation){
       let page=await article(url);att=page.att;
@@ -172,24 +219,33 @@ var FirefoxSync = (() => {
       if(!fields||fields.includes('color')||fields.includes('add'))annotation.annotationColor=item.color;
       await annotation.saveTx();
     }
+    track(annotation,item.id);
     const layout='extensions.hibulb.layout.'+att.libraryID+'.'+att.key+'.'+annotation.key;
     const previous=JSON.parse(Zotero.Prefs.get(layout,true)||'{}'),p=item.placement;
     Zotero.Prefs.set(layout,JSON.stringify({...previous,open:!item.folded,...(p&&[p.x,p.y,p.w].every(Number.isFinite)?{x:p.x,dy:p.y,scale:p.w/300}:{})}),true);
     for(const [reader,session] of sessions)if(reader.itemID===att.id)session?.schedule();
     return 204;
   }
-  let pending=Promise.resolve();
+  let pending=Promise.resolve(),observer;
   function start() {
     if(!Zotero.Prefs.get(pref,true))Zotero.Prefs.set(pref,Services.uuid.generateUUID().toString().slice(1,-1),true);
+    try {
+      for(const {att} of snapshots())for(const a of att.getAnnotations())track(a);
+    }catch(error){Zotero.logError(error);}
+    observer=Zotero.Notifier.registerObserver({notify},['item'],'sajok-sync');
     class Endpoint {
       supportedMethods=['POST'];supportedDataTypes=['application/json'];
       init({headers,data}){
         if(headers['x-hibulb-pair']!==Zotero.Prefs.get(pref,true))return 403;
-        const result=pending.then(()=>data?.action==='pull'?pull(data.known):receive(data));
+        const result=pending.then(()=>data?.action==='pull'?pull(data):receive(data));
         pending=result.catch(e=>Zotero.logError(e));return result;
       }
     }
     Zotero.Server.Endpoints[path]=Endpoint;
   }
-  return {start,stop(){delete Zotero.Server.Endpoints[path];return pending;}};
+  return {start,stop(){
+    delete Zotero.Server.Endpoints[path];
+    if(observer)Zotero.Notifier.unregisterObserver(observer);
+    return pending;
+  }};
 })();

@@ -56,30 +56,41 @@ const HiBulbSync = (() => {
     finally { running = false; }
   }
   async function pull(token) {
-    const {key,read}=PastelPen;
+    const {key,read,articleKey}=PastelPen;
     const records=read((await browser.storage.local.get(key))[key]).items;
     const response=await fetch("http://127.0.0.1:23119/hibulb/sync",{
       method:"POST",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(60000),
       headers:{"Content-Type":"application/json","Zotero-Allowed-Request":"1","X-HiBulb-Pair":token},
-      body:JSON.stringify({action:"pull",known:records.map(i=>i.id)})
+      body:JSON.stringify({action:"pull",known:records.map(i=>i.id),includeRemoved:true})
     });
     if(!response.ok)return;
     const updates=await response.json();
     const apply=writes.then(async()=>{
       const stored=await browser.storage.local.get([pairing,key,...updates.map(i=>prefix+i.id)]);
       if(stored[pairing]!==token)return;
-      const data=read(stored[key]),local=new Map(data.items.map(i=>[i.id,i]));
+      const data=read(stored[key]),local=new Map(data.items.map(i=>[i.id,i])),removedPages=new Set();
       let changed=false;
       for(const update of updates){
         if(stored[prefix+update.id])continue;
         const item=local.get(update.id);
-        if(!item){
+        if(update.removed===true){
+          if(item){
+            local.delete(item.id);
+            removedPages.add(item.url);
+            changed=true;
+          }
+        }else if(!item){
           if(update.exact && update.url){data.items.unshift(update);local.set(update.id,update);changed=true;}
         }else if((item.note||"")!==update.note || item.color!==update.color){
           item.note=update.note;item.color=update.color;changed=true;
         }
       }
+      if(removedPages.size){
+        data.items=data.items.filter(item=>local.has(item.id));
+        for(const item of data.items)removedPages.delete(item.url);
+      }
       if(changed)await browser.storage.local.set({[key]:data});
+      if(removedPages.size)await browser.storage.local.remove([...removedPages].map(articleKey));
     });
     writes=apply.catch(console.warn);
     await apply;

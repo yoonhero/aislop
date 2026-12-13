@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "사족",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "글과 수식을 표시하고, 메모를 원문과 함께 읽고, Zotero 문헌에 저장하세요.",
   "author": "ysh",
   "homepage_url": "https://github.com/yoonhero/aislop/tree/main/pastel-pen",
