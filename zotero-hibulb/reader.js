@@ -1,5 +1,5 @@
 /* Zotero 10 reader adapter. Annotation content and history belong to Zotero. */
-var HiBulbReader = class {
+var SajokReader = class {
   constructor(core, host) {
     this.host = host;
     this.core = core;
@@ -10,34 +10,23 @@ var HiBulbReader = class {
     this.noteUI = new Map();
     this.cleanups = [];
     this.annotations = this.core._state.annotations;
-    this.color = '#ffd400';
+    this.color = '#fff176';
     this.destroyed = false;
     this.frame = null;
-    const original = this.doc.querySelector('.toolbar .highlight');
-    if (!original) throw new Error('HiBulb: unsupported Zotero reader toolbar');
+    this.waiting = new WeakSet();
     this.style = this.el('style');
     this.style.textContent = host.css;
     this.doc.head.append(this.style);
     this.doc.body.classList.add('hibulb-enabled');
-    this.toolbar = this.el('div', 'hibulb-tools');
-    this.toolbar.setAttribute('role', 'group');
-    this.toolbar.ariaLabel = 'HiBulb annotation tools';
-    this.pen = this.button('Highlight text', 'bulb', () => {
-      this.core.setTool({ type: this.core._state.tool.type === 'highlight' ? 'pointer' : 'highlight', color: this.color });
-    });
-    this.note = this.button('Place one note', 'note', () => {
-      this.placing = this.core._state.tool.type !== 'note';
-      this.core.setTool({ type: this.placing ? 'note' : 'pointer', color: this.color });
-    });
-    if (this.core._state.tool.type === 'note') this.core.setTool({ type: 'pointer' });
-    this.toolbar.append(this.pen, this.note);
-    original.before(this.toolbar);
+    // Keep Zotero's native tool buttons, shortcuts and enabled states.
+    this.placing = core._state.tool.type === 'note';
     this.originalUpdate = this.core._updateState;
     const self = this;
     this.patchedUpdate = function (...args) {
       const result = self.originalUpdate.apply(this, args);
       const changes = args[0] || {};
-      if (Object.keys(changes).some(key => /^(tool|annotations|readOnly|showAnnotations|selectedAnnotationIDs|splitType|splitSize|primaryViewSelectionPopup|secondaryViewSelectionPopup|primaryViewAnnotationPopup|secondaryViewAnnotationPopup)$/.test(key))) self.schedule();
+      if (changes.tool?.type === 'note') self.placing = true;
+      if (Object.keys(changes).some(key => /^(tool|annotations|readOnly|showAnnotations|selectedAnnotationIDs|splitType|splitSize|primary|sidebarOpen|sidebarView|(primary|secondary)(ReadingModeEnabled|View(Selection|Annotation)Popup))$/.test(key))) self.schedule();
       return result;
     };
     this.core._updateState = this.patchedUpdate;
@@ -51,7 +40,6 @@ var HiBulbReader = class {
     this.listen(this.win, 'resize', () => this.schedule());
     this.listen(this.doc, 'visibilitychange', () => this.schedule());
     this.listen(this.win, 'unload', () => this.destroy());
-    this.listen(this.toolbar, 'keydown', event => event.stopPropagation());
     this.schedule();
   }
 
@@ -66,7 +54,6 @@ var HiBulbReader = class {
     const b = this.el('button', 'hibulb-button');
     b.type = 'button'; b.title = b.ariaLabel = label;
     const shapes = {
-      bulb: 'M9 15v-1a5 5 0 1 1 6 0v1zM9 18h6m-5 3h4M12 1v2M3 10h2m14 0h2',
       note: 'M5 3h14v13l-5 5H5zM14 21v-5h5M8 8h8m-8 4h5',
       color: 'M12 4a8 8 0 1 0 0 16h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a4 4 0 0 0 0-8z',
       delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
@@ -74,7 +61,8 @@ var HiBulbReader = class {
       fold: 'M5 12h14',
       move: 'M8 10h8M8 14h8',
       resize: 'M8 20 20 8M14 20l6-6',
-      check: 'm5 12 4 4L20 5'
+      check: 'm5 12 4 4L20 5',
+      more: 'M5 12h.5M12 12h.5M19 12h.5'
     };
     const svg = this.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
@@ -101,11 +89,11 @@ var HiBulbReader = class {
     const win = view._iframeWindow;
     const layer = this.el('div', 'hibulb-view');
     const rail = this.el('div', 'hibulb-rail');
-    rail.ariaLabel = 'Highlights and notes in this document';
+    rail.ariaLabel = '이 문서의 표시와 메모';
     const actions = this.el('div', 'hibulb-actions');
     actions.hidden = true;
     actions.setAttribute('role', 'toolbar');
-    actions.ariaLabel = 'Highlight actions';
+    actions.ariaLabel = '구절 도구';
     // Keep focus in the document until the action fires. Otherwise the native
     // reader dismisses its selection and removes these buttons before click.
     actions.addEventListener('pointerdown', event => event.preventDefault());
@@ -173,6 +161,7 @@ var HiBulbReader = class {
     session.cleanups.push(() => themeObserver.disconnect());
     this.views.set(view, session);
     layer.addEventListener('pointerdown', event => event.stopPropagation());
+    layer.addEventListener('focusin', event => event.stopPropagation());
     layer.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.key === 'Escape') {
@@ -181,7 +170,14 @@ var HiBulbReader = class {
           session.rail.querySelector('[aria-expanded=true]')?.focus({ preventScroll: true });
           dismiss(); return;
         }
-        this.palette = false; this.core.setSelectedAnnotations([]); this.schedule();
+        if (session.palette) {
+          session.palette = false;
+          this.schedule();
+        } else {
+          this.core.focusView(primary);
+          this.core.setSelectedAnnotations([]);
+          this.core._updateState({ [primary ? 'primaryViewSelectionPopup' : 'secondaryViewSelectionPopup']: null });
+        }
       }
     });
   }
@@ -196,14 +192,16 @@ var HiBulbReader = class {
     } catch { return null; }
   }
 
-  openNote(id, navigate = false) {
+  openNote(id, navigate = false, primary = this.core._lastViewPrimary !== false) {
     this.host.setLayout(id, { open: true });
-    this.focusNote = id;
-    if (navigate) this.core.navigate({ annotationID: id });
+    if (this.core._state.showAnnotations === false) this.core.showAnnotations(true);
+    this.focusNote = { id, primary: primary || !this.core._secondaryView };
+    if (navigate) this.core.navigate({ annotationID: id }).catch(this.host.error);
     this.schedule();
   }
 
   closeNote(id) {
+    if (this.focusNote?.id === id) this.focusNote = null;
     this.host.setLayout(id, { open: false });
     this.schedule();
   }
@@ -215,13 +213,14 @@ var HiBulbReader = class {
     if (current && this.writable(current)) this.core._annotationManager.updateAnnotations([{ id, ...values }]);
   }
 
-  add(annotation, withNote) {
+  add(annotation, withNote, primary) {
     if (this.core._state.readOnly) return;
     const saved = this.core._annotationManager.addAnnotation({ ...annotation, type: 'highlight', color: this.color });
     if (!saved) return;
-    this.core.setSelectedAnnotations([saved.id]);
+    this.core.focusView(primary);
+    this.core.setSelectedAnnotations([saved.id], true);
     this.core._updateState({ primaryViewSelectionPopup: null, secondaryViewSelectionPopup: null });
-    if (withNote) this.openNote(saved.id);
+    if (withNote) this.openNote(saved.id, false, primary);
   }
 
   renderActions(session) {
@@ -230,49 +229,76 @@ var HiBulbReader = class {
     const selection = state[prefix + 'ViewSelectionPopup'];
     const popup = state[prefix + 'ViewAnnotationPopup'];
     const item = popup && state.annotations.find(a => a.id === (popup.annotation?.id || popup.id));
-    const supported = selection || item && ['highlight', 'underline', 'note', 'image'].includes(item.type);
-    this.doc.body.toggleAttribute('data-hibulb-' + prefix + '-popup', Boolean(supported && item));
-    const target = supported && (selection?.annotation || item);
+    const target = selection ? selection.annotation :
+      item && ['highlight', 'underline', 'note', 'image'].includes(item.type) && item;
     const rect = selection?.rect || popup?.rect;
     const box = session.actions;
-    box.hidden = !target || !rect || state.showAnnotations === false;
-    if (box.hidden) { session.actionKey = null; return; }
-    const signature = JSON.stringify([target.id, target.position, target.color, this.palette, state.readOnly, target.readOnly]);
+    const key = target?.id || JSON.stringify(target?.position);
+    if (session.targetKey !== key) {
+      session.palette = session.native = false;
+      session.targetKey = key;
+    }
+    box.hidden = !target?.position || !rect || state.showAnnotations === false || session.native ||
+      Boolean(selection && !this.writable(target));
+    box.toggleAttribute('data-tabstop', !box.hidden);
+    const attr = 'data-hibulb-' + prefix + '-popup';
+    if (box.hidden) {
+      this.doc.body.removeAttribute(attr);
+      session.actionKey = null;
+      session.palette = false;
+      return;
+    }
+    this.doc.body.setAttribute(attr, selection ? 'selection' : 'annotation');
+    const signature = JSON.stringify([key, target.id ? target.color : this.color, session.palette, this.writable(target)]);
     if (session.actionKey !== signature) {
+      const focused = box.contains(this.doc.activeElement);
       session.actionKey = signature;
       box.replaceChildren();
       const writable = this.writable(target);
-      if (this.palette) {
-        const colors = [['Yellow', '#ffd400'], ['Red', '#ff6666'], ['Green', '#5fb236'], ['Blue', '#2ea8e5'], ['Purple', '#a28ae5'], ['Magenta', '#e56eee'], ['Orange', '#f19837'], ['Gray', '#aaaaaa']];
+      if (session.palette) {
+        const colors = [['레몬', '#fff176'], ['민트', '#b8f7d4'], ['복숭아', '#ffc6a8'], ['장미', '#ffb7cf'], ['하늘', '#bfe4ff'], ['라일락', '#d9c7ff']];
         for (const [label, color] of colors) {
           const b = this.el('button', 'hibulb-swatch');
           b.type = 'button'; b.title = b.ariaLabel = label;
           b.style.setProperty('--swatch', color);
           b.ariaPressed = String((target.id ? target.color : this.color) === color);
           b.disabled = !writable;
-          b.onclick = () => { this.color = color; if (['highlight', 'note'].includes(state.tool.type)) this.core.setTool({ color }); if (target.id) this.change(target.id, { color }); this.palette = false; this.schedule(); };
+          b.onclick = () => {
+            this.color = color;
+            session.palette = false;
+            if (['highlight', 'note'].includes(this.core._state.tool.type)) this.core.setTool({ color });
+            if (target.id) this.change(target.id, { color });
+            this.schedule();
+          };
           box.append(b);
         }
-        box.append(this.button('Back to highlight actions', 'back', () => { this.palette = false; this.schedule(); }));
+        box.append(this.button('구절 도구로 돌아가기', 'back', () => { session.palette = false; this.schedule(); }));
       } else {
         if (!target.id) {
-          const save = this.button('Highlight', 'check', () => this.add(target, false));
+          const save = this.button('표시하기', 'check', () => this.add(target, false, session.primary));
           save.disabled = !writable; box.append(save);
         }
-        const color = this.button('Highlight colour', 'color', () => { this.palette = true; this.schedule(); });
+        const color = this.button('형광펜 색상', 'color', () => { session.palette = true; this.schedule(); });
         color.disabled = !writable;
-        color.style.color = target.color || this.color;
-        const note = this.button('Open margin note', 'note', () => target.id ? this.openNote(target.id) : this.add(target, true));
+        color.style.color = target.id ? target.color : this.color;
+        const note = this.button('여백 메모 열기', 'note', () => target.id ? this.openNote(target.id, false, session.primary) : this.add(target, true, session.primary));
         note.disabled = !target.id && !writable;
         box.append(color, note);
         if (target.id) {
-          const remove = this.button('Delete highlight', 'delete', () => {
+          const remove = this.button('표시 삭제', 'delete', () => {
             this.core._annotationManager.deleteAnnotations([target.id]);
             this.core.setSelectedAnnotations([]);
           });
           remove.disabled = !writable; box.append(remove);
         }
+        box.append(this.button('Zotero 기본 도구 열기', 'more', () => {
+          session.native = true;
+          this.schedule();
+        }));
       }
+      // Zotero's focus manager navigates groups with Tab and their buttons with arrows.
+      for (const button of box.children) button.tabIndex = -1;
+      if (focused) box.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
     }
     const width = session.layer.clientWidth;
     const height = session.layer.clientHeight;
@@ -302,7 +328,7 @@ var HiBulbReader = class {
     shell.className = 'hibulb-paper-note'; shell.dataset.id = annotation.id;
     shell.style.cssText = 'all:initial!important;position:absolute!important;display:block!important;left:var(--note-left,0px)!important;top:var(--note-top,0px)!important;width:300px!important;height:210px!important;transform:var(--note-transform)!important;transform-origin:0 0!important;pointer-events:none!important;z-index:var(--note-z,1)!important';
     const frame = inner.createElement('iframe');
-    frame.title = 'HiBulb margin note';
+    frame.title = '사족 여백 메모';
     frame.style.cssText = 'all:initial!important;display:block!important;width:100%!important;height:100%!important;border:0!important;border-radius:2px!important;box-shadow:0 2px 5px #0002!important;pointer-events:auto!important;background:transparent!important';
     shell.append(frame); session.paperHost.append(shell);
     // A small document keeps the page's CSS and native annotation capture
@@ -311,11 +337,11 @@ var HiBulbReader = class {
     noteDoc.open(); noteDoc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'); noteDoc.close();
     const css = noteDoc.createElement('style'); css.textContent = this.host.noteCSS; noteDoc.head.append(css);
     const card = this.el('section', 'hibulb-card');
-    card.dataset.id = annotation.id; card.ariaLabel = 'Margin note';
+    card.dataset.id = annotation.id; card.ariaLabel = '여백 메모';
     const header = this.el('header', 'hibulb-card-head');
-    const grip = this.button('Move note', 'move', () => {});
-    const fold = this.button('Collapse note', 'fold', () => this.closeNote(annotation.id));
-    const remove = this.button('Delete note', 'delete', () => {
+    const grip = this.button('메모 이동', 'move', () => {});
+    const fold = this.button('메모 접기', 'fold', () => this.closeNote(annotation.id));
+    const remove = this.button('메모 삭제', 'delete', () => {
       if (!this.writable(annotation)) return;
       if (annotation.type === 'note') this.core._annotationManager.deleteAnnotations([annotation.id]);
       else this.change(annotation.id, { comment: '' });
@@ -323,12 +349,12 @@ var HiBulbReader = class {
     });
     header.append(grip, remove, fold);
     const editor = this.el('textarea', 'hibulb-editor');
-    editor.ariaLabel = 'Note text'; editor.placeholder = 'Write a note…';
+    editor.ariaLabel = '메모 내용'; editor.placeholder = '메모를 남기세요.';
     editor.value = annotation.comment || '';
     editor.setSelectionRange(saved?.start || 0, saved?.end || 0, saved?.direction);
     const preview = this.el('div', 'hibulb-preview');
     preview.hidden = true;
-    preview.tabIndex = 0; preview.ariaLabel = 'Note preview. Press Enter to edit.';
+    preview.tabIndex = 0; preview.ariaLabel = '메모 미리보기. Enter를 눌러 수정하세요.';
     const status = this.el('span', 'hibulb-status'); status.role = 'status';
     const footer = this.el('footer', 'hibulb-card-foot');
     card.append(header, editor, preview, status, footer);
@@ -337,7 +363,7 @@ var HiBulbReader = class {
     noteDoc.addEventListener('focusin', () => shell.style.setProperty('--note-z', '2'));
     noteDoc.addEventListener('focusout', () => shell.style.setProperty('--note-z', '1'));
     noteDoc.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.preventDefault(); this.closeNote(annotation.id); }
+      if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); this.closeNote(annotation.id); }
     });
     noteDoc.addEventListener('wheel', event => {
       if (!event.ctrlKey && !event.metaKey) return;
@@ -381,7 +407,7 @@ var HiBulbReader = class {
     editor.oninput = () => {
       // Zotero's annotation manager debounces and serializes writes and owns undo.
       try { this.change(annotation.id, { comment: editor.value }); status.textContent = ''; }
-      catch (error) { status.textContent = 'Could not save note'; this.host.error(error); }
+      catch (error) { status.textContent = '메모를 저장하지 못했습니다.'; this.host.error(error); }
     };
     editor.onblur = () => { entry.editing = false; this.preview(entry); };
     entry.dispose = () => {
@@ -430,7 +456,7 @@ var HiBulbReader = class {
       shell.style.setProperty('--note-top', bounds.top + delta[1] * paper.zoom - host.top + 'px'); persist();
     };
     for (const side of ['left', 'right']) {
-      const handle = this.button('Scale note from ' + side + ' corner (arrow keys)', 'resize', () => {});
+      const handle = this.button((side === 'left' ? '왼쪽' : '오른쪽') + ' 모서리에서 방향키로 메모 크기 조절', 'resize', () => {});
       handle.classList.add('hibulb-resize', 'hibulb-resize-' + side);
       footer.append(handle);
       let start;
@@ -520,15 +546,21 @@ var HiBulbReader = class {
 
   refresh() {
     const state = this.core._state;
-    this.pen.ariaPressed = String(state.tool.type === 'highlight');
-    this.note.ariaPressed = String(state.tool.type === 'note');
-    this.pen.disabled = this.note.disabled = state.readOnly;
-    if (state.tool.color) this.color = state.tool.color;
-    const liveViews = [this.core._primarySDTView || this.core._primaryView, this.core._secondarySDTView || this.core._secondaryView].filter(Boolean);
+    if (['highlight', 'note'].includes(state.tool.type)) this.color = state.tool.color;
+    const liveViews = [this.core._getActiveView(true), this.core._getActiveView(false)];
     for (const [view, session] of this.views) {
       if (!liveViews.includes(view)) { this.dropView(session); this.views.delete(view); }
     }
-    liveViews.forEach((view, i) => this.mountView(view, i === 0));
+    liveViews.forEach((view, i) => {
+      if (!view || this.views.has(view) || this.waiting.has(view)) return;
+      this.waiting.add(view);
+      view.initializedPromise.then(ready => {
+        this.waiting.delete(view);
+        if (this.destroyed || ready === false || this.core._getActiveView(i === 0) !== view) return;
+        this.mountView(view, i === 0);
+        this.schedule();
+      }).catch(error => { if (!this.destroyed) this.host.error(error); });
+    });
     if (this.placing && this.annotations !== state.annotations) {
       const ids = new Set(this.annotations.map(a => a.id));
       const placed = state.annotations.find(a => a.type === 'note' && !ids.has(a.id) && this.writable(a));
@@ -540,8 +572,9 @@ var HiBulbReader = class {
     }
     this.annotations = state.annotations;
     if (state.tool.type !== 'note') this.placing = false;
-    for (const session of this.views.values()) this.layout(session, state);
-    this.focusNote = null;
+    for (const session of this.views.values()) {
+      try { this.layout(session, state); } catch (error) { this.host.error(error); }
+    }
   }
 
   layout(session, state) {
@@ -592,10 +625,11 @@ var HiBulbReader = class {
       cardIDs.add(key);
       const paper = this.paper(view, a);
       const width = 300, height = 210;
-      const scale = Math.min(placement.scale || 1, paper.width / (paper.zoom * width));
+      const scale = Math.min(Number.isFinite(placement.scale) && placement.scale > 0 ? placement.scale : 1, paper.width / (paper.zoom * width));
       const visualWidth = width * paper.zoom * scale;
       const visualHeight = height * paper.zoom * scale;
-      let left = paper.left + (placement.x ?? 1) * (paper.width - visualWidth);
+      const x = Number.isFinite(placement.x) ? Math.max(0, Math.min(1, placement.x)) : 1;
+      let left = paper.left + x * (paper.width - visualWidth);
       let top = rect[1] + (placement.dy || 0) * paper.units;
       if (placement.dy === undefined) {
         const gap = 8 * paper.zoom;
@@ -603,6 +637,14 @@ var HiBulbReader = class {
           if (left < other.right + gap && left + visualWidth > other.left - gap
             && top < other.bottom + gap && top + visualHeight > other.top - gap) top = other.bottom + gap;
         }
+      }
+      const focus = this.focusNote?.id === a.id && this.focusNote.primary === session.primary;
+      const previousLeft = left, previousTop = top;
+      if (focus && !outsideX && rect[1] < frameRect.height && rect[3] >= 0) {
+        // An explicit reopen must put the controls within reach, even after a zoom or split.
+        top = Math.max(0, Math.min(top, frameRect.height - Math.min(visualHeight, 80 * paper.zoom)));
+        left = Math.max(paper.left, Math.min(paper.left + paper.width - visualWidth,
+          Math.max(0, Math.min(left, frameRect.width - visualWidth - 14))));
       }
       occupied.push({ left, right: left + visualWidth, top, bottom: top + visualHeight });
       let entry = this.cards.get(key);
@@ -630,14 +672,17 @@ var HiBulbReader = class {
       if (!entry.moving && !entry.resizing) {
         entry.shell.style.setProperty('--note-left', left - hostRect.left + 'px');
         entry.shell.style.setProperty('--note-top', top - hostRect.top + 'px');
-        if (placement.dy === undefined) {
+        if (placement.dy === undefined || left !== previousLeft || top !== previousTop) {
           this.host.setLayout(a.id, {
             x: (left - paper.left) / Math.max(1, paper.width - visualWidth),
             dy: (top - rect[1]) / paper.units
           });
         }
       }
-      if (this.focusNote === a.id && session.primary) entry.edit();
+      if (focus && top < frameRect.height && top + visualHeight > 0) {
+        this.focusNote = null;
+        entry.edit();
+      }
     }
     this.renderMarkers(session, locations);
     for (const [key, entry] of this.cards) {
@@ -658,8 +703,12 @@ var HiBulbReader = class {
     if (session.markerSignature === signature) return;
     session.markerSignature = signature;
     session.rail.replaceChildren();
-    const label = a => [a.pageLabel && 'Page ' + a.pageLabel, a.text, a.comment].filter(Boolean).join(' · ').slice(0, 240) || 'Note';
-    const navigate = id => { this.core.navigate({ annotationID: id }); this.core.setSelectedAnnotations([id]); };
+    session.rail.toggleAttribute('data-tabstop', groups.length > 0);
+    const label = a => [a.pageLabel && a.pageLabel + '쪽', a.text, a.comment].filter(Boolean).join(' · ').slice(0, 240) || '메모';
+    const navigate = id => {
+      this.core.focusView(session.primary);
+      this.core.navigate({ annotationID: id }).catch(this.host.error);
+    };
     const dismiss = () => {
       session.rail.querySelector('.hibulb-marker-list')?.remove();
       for (const marker of session.rail.children) marker.ariaExpanded = 'false';
@@ -672,8 +721,9 @@ var HiBulbReader = class {
     };
     for (const group of groups) {
       const marker = this.el('button', 'hibulb-marker');
+      marker.tabIndex = -1;
       marker.type = 'button';
-      marker.ariaLabel = group.length === 1 ? label(group[0].annotation) : group.length + ' annotations in this part of the document';
+      marker.ariaLabel = group.length === 1 ? label(group[0].annotation) : group.length + '개의 주석 모아 보기';
       marker.ariaExpanded = 'false';
       marker.style.setProperty('--marker-color', group[0].annotation.color);
       marker.style.top = group[0].top + 'px';
@@ -685,15 +735,16 @@ var HiBulbReader = class {
         if (marker.ariaExpanded === 'true' && session.rail.querySelector('.hibulb-marker-list')) return;
         dismiss();
         const list = this.el('div', 'hibulb-marker-list');
-        list.setAttribute('role', 'group'); list.ariaLabel = 'Choose annotation';
+        list.setAttribute('role', 'group'); list.ariaLabel = '주석 선택';
         for (const item of group) {
           const a = item.annotation;
           const b = this.el('button'); b.type = 'button'; b.ariaLabel = label(a);
+          b.tabIndex = -1;
           b.style.setProperty('--marker-color', a.color);
-          if (a.pageLabel) b.append(this.el('span', 'hibulb-marker-page', 'Page ' + a.pageLabel));
+          if (a.pageLabel) b.append(this.el('span', 'hibulb-marker-page', a.pageLabel + '쪽'));
           if (a.text) b.append(this.el('span', 'hibulb-marker-quote', a.text.slice(0, 280)));
           if (a.comment) b.append(this.el('span', 'hibulb-marker-note', a.comment.slice(0, 280)));
-          if (!a.text && !a.comment) b.append(this.el('span', 'hibulb-marker-note', 'Note'));
+          if (!a.text && !a.comment) b.append(this.el('span', 'hibulb-marker-note', '메모'));
           b.onclick = () => { navigate(a.id); dismiss(); };
           list.append(b);
         }
@@ -717,12 +768,16 @@ var HiBulbReader = class {
     for (const [key, entry] of this.cards) {
       if (entry.session === session) { entry.dispose(); this.cards.delete(key); }
     }
+    this.doc.body.removeAttribute(session.primary ? 'data-hibulb-primary-popup' : 'data-hibulb-secondary-popup');
     if (session.suppressed) {
       const { node, value, priority } = session.suppressed;
       if (value) node.style.setProperty('display', value, priority);
       else node.style.removeProperty('display');
     }
-    session.cleanups.forEach(cleanup => cleanup()); session.style.remove(); session.layer.remove(); session.paperHost.remove();
+    for (const cleanup of session.cleanups) {
+      try { cleanup(); } catch (error) { this.host.error(error); }
+    }
+    session.style.remove(); session.layer.remove(); session.paperHost.remove();
   }
 
   destroy() {
@@ -733,11 +788,9 @@ var HiBulbReader = class {
     if (this.core._annotationManager.remapHistory === this.patchedRemap) this.core._annotationManager.remapHistory = this.originalRemap;
     this.cleanups.forEach(cleanup => cleanup());
     for (const session of this.views.values()) this.dropView(session);
-    this.views.clear(); this.toolbar.remove(); this.style.remove();
+    this.views.clear(); this.style.remove();
     this.noteUI.clear();
     this.doc.querySelectorAll('.hibulb-sidebar-note').forEach(node => node.remove());
-    this.doc.body.removeAttribute('data-hibulb-primary-popup');
-    this.doc.body.removeAttribute('data-hibulb-secondary-popup');
     this.doc.body.classList.remove('hibulb-enabled');
     this.host.closed();
   }

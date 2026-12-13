@@ -1,6 +1,7 @@
 var sessions = new Map();
 var resource;
 var FirefoxSync;
+var assets;
 var active = false;
 const pluginID = 'hibulb@aislop.local';
 function install() {}
@@ -11,9 +12,11 @@ async function startup({ rootURI }) {
   active = true;
   resource = Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler);
   resource.setSubstitution('hibulb', Services.io.newURI(rootURI));
+  assets = Promise.all(['reader.css', 'note.css', 'reader.js'].map(async name =>
+    (await Zotero.HTTP.request('GET', 'resource://hibulb/' + name)).responseText));
   Services.scriptloader.loadSubScript(rootURI + 'sync.js', this);
   FirefoxSync.start();
-  await Zotero.PreferencePanes.register({pluginID, src:rootURI+'preferences.xhtml',label:'HiBulb'});
+  await Zotero.PreferencePanes.register({ pluginID, src: 'preferences.xhtml' });
   Zotero.Reader.registerEventListener('renderToolbar', mount, pluginID);
   Zotero.Reader.registerEventListener('renderSidebarAnnotationHeader', sidebar, pluginID);
   for (const reader of Zotero.Reader._readers) mount({ reader });
@@ -23,15 +26,14 @@ async function mount({ reader }) {
   if (sessions.has(reader)) return;
   sessions.set(reader, null);
   try {
+    const [css, noteCSS, source] = await assets;
     await reader._initPromise;
     if (!active || !reader._iframeWindow) { sessions.delete(reader); return; }
     const item = Zotero.Items.get(reader.itemID);
     const prefix = 'extensions.hibulb.layout.' + item.libraryID + '.' + item.key + '.';
     const host = {
-      css: (await Zotero.HTTP.request('GET', 'resource://hibulb/reader.css')).responseText,
-      noteCSS: (await Zotero.HTTP.request('GET', 'resource://hibulb/note.css')).responseText,
       getLayout(id) {
-        try { return JSON.parse(Zotero.Prefs.get(prefix + id, true) || '{}'); }
+        try { return JSON.parse(Zotero.Prefs.get(prefix + id, true) || '{}') || {}; }
         catch { return {}; }
       },
       setLayout(id, changes) {
@@ -52,12 +54,9 @@ async function mount({ reader }) {
       closed() { sessions.delete(reader); }
     };
     const content = reader._iframeWindow.wrappedJSObject;
-    const source = (await Zotero.HTTP.request('GET', 'resource://hibulb/reader.js')).responseText;
-    if (!active || !reader._iframeWindow) return;
     content.eval(source);
     const bridge = Cu.cloneInto({
-      css: host.css,
-      noteCSS: host.noteCSS,
+      css, noteCSS,
       openLink: url => { if (/^https?:\/\//i.test(url)) Zotero.launchURL(url); },
       getLayout: id => Cu.cloneInto(host.getLayout(id), content),
       setLayout: (id, changes) => host.setLayout(id, changes),
@@ -67,8 +66,15 @@ async function mount({ reader }) {
       error: error => Zotero.logError(String(error)),
       closed: host.closed
     }, content, { cloneFunctions: true });
-    const session = new content.HiBulbReader(reader._internalReader, bridge);
+    const session = new content.SajokReader(reader._internalReader, bridge);
     sessions.set(reader, session);
+    // Zotero does not replay header events for rows already on screen during an update.
+    const doc = reader._iframeWindow.document;
+    for (const header of doc.querySelectorAll('[data-sidebar-annotation-id] header .custom-sections')) {
+      if (header.querySelector('.hibulb-sidebar-note')) continue;
+      const id = header.closest('[data-sidebar-annotation-id]').dataset.sidebarAnnotationId;
+      header.append(sidebarButton(doc, reader, id));
+    }
   } catch (error) {
     sessions.delete(reader);
     Zotero.logError(error);
@@ -76,22 +82,27 @@ async function mount({ reader }) {
 }
 
 function sidebar({ reader, doc, params, append }) {
-  const session = sessions.get(reader);
-  if (!session || !params.annotation) return;
+  if (active && params.annotation) append(sidebarButton(doc, reader, params.annotation.id));
+}
+
+function sidebarButton(doc, reader, id) {
   const button = doc.createElement('button');
   button.className = 'hibulb-sidebar-note';
-  button.title = button.ariaLabel = 'Open margin note';
-  button.textContent = '▤';
-  button.onclick = event => { event.stopPropagation(); session.openNote(params.annotation.id, true); };
-  append(button);
+  button.title = button.ariaLabel = '여백 메모 열기';
+  button.setAttribute('type', 'button');
+  button.onpointerdown = event => { event.stopPropagation(); event.preventDefault(); };
+  button.onclick = event => { event.stopPropagation(); sessions.get(reader)?.openNote(id, true); };
+  return button;
 }
 
 async function shutdown() {
   active = false;
-  await FirefoxSync?.stop();
   Zotero.Reader.unregisterEventListener('renderToolbar', mount);
   Zotero.Reader.unregisterEventListener('renderSidebarAnnotationHeader', sidebar);
-  for (const session of sessions.values()) session?.destroy();
+  for (const session of sessions.values()) {
+    try { session?.destroy(); } catch (error) { Zotero.logError(error); }
+  }
   sessions.clear();
+  await FirefoxSync?.stop();
   resource?.setSubstitution('hibulb', null);
 }

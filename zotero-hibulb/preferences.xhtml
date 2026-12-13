@@ -1,5 +1,14 @@
 <vbox xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul" xmlns:html="http://www.w3.org/1999/xhtml">
-  <label><html:h2>Firefox sync</html:h2></label>
-  <description>Copy the local pairing code into the HiBulb Firefox popup under Zotero sync.</description>
-  <html:input type="text" readonly="readonly" preference="extensions.hibulb.pair" aria-label="Local pairing code"/>
+  <html:section style="max-width: 36rem; margin: 12px 0; line-height: 1.65; word-break: keep-all">
+    <html:header style="display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid currentColor">
+      <html:img alt="" src="resource://hibulb/mark.svg" width="32" height="32"/>
+      <html:img alt="사족" src="resource://hibulb/sajok.svg" width="62" height="30"/>
+    </html:header>
+    <html:h2 style="margin: 22px 0 6px; font-size: 16px">Firefox 자동 동기화</html:h2>
+    <html:p>Firefox에서 사족을 열고 ‘Zotero 자동 동기화’에 아래 코드를 입력하세요. 이미 연결한 경우에는 다시 입력할 필요가 없습니다.</html:p>
+    <html:label for="sajok-pair" style="font-weight: 600">연결 코드</html:label>
+    <html:input id="sajok-pair" type="text" readonly="readonly" preference="extensions.hibulb.pair" aria-label="연결 코드"
+      style="display: block; box-sizing: border-box; width: 100%; margin: 6px 0; padding: 9px; font: 13px ui-monospace, monospace"/>
+    <html:p>이 컴퓨터에서 두 앱을 함께 열어 두면 웹 문서의 표시와 메모를 주고받습니다. 연결 코드는 다른 사람과 공유하지 마세요.</html:p>
+  </html:section>
 </vbox>

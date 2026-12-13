@@ -3,6 +3,11 @@ var FirefoxSync = (() => {
   const path = '/hibulb/sync', pref = 'extensions.hibulb.pair';
   const predicate = 'dc:relation';
   const recordURI = id => 'urn:hibulb:firefox:' + id;
+  const collectionName = '사족 · Firefox';
+  // The name identifies the user's existing collection. Never move their items on an update.
+  const shelves = new Set([collectionName, 'HiBulb · Firefox']);
+  const firefoxCollection = () => Zotero.Collections.getByLibrary(Zotero.Libraries.userLibraryID)
+    .find(c => !c.parentID && !c.deleted && shelves.has(c.name));
   function canonical(url) {
     const parsed = new URL(url);
     if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw Error('Invalid article URL');
@@ -102,7 +107,7 @@ var FirefoxSync = (() => {
   async function pull(ids) {
     if(!Array.isArray(ids))return 400;
     const known=new Set(ids),updates=[];
-    const collection=Zotero.Collections.getByLibrary(Zotero.Libraries.userLibraryID).find(c=>!c.parentID&&c.name==='HiBulb · Firefox');
+    const collection=firefoxCollection();
     for(const parent of collection?.getChildItems()||[]){
       if(!parent.isRegularItem())continue;
       for(const aid of parent.getAttachments()){
@@ -154,8 +159,8 @@ var FirefoxSync = (() => {
       const located=locate(html,item);
       if(!located)return 422;
       const lib=Zotero.Libraries.userLibraryID;
-      let col=Zotero.Collections.getByLibrary(lib).find(c=>!c.parentID&&c.name==='HiBulb · Firefox');
-      if(!col){col=new Zotero.Collection();col.libraryID=lib;col.name='HiBulb · Firefox';await col.saveTx();}
+      let col=firefoxCollection();
+      if(!col){col=new Zotero.Collection();col.libraryID=lib;col.name=collectionName;await col.saveTx();}
       if(!page.parent){page.parent=new Zotero.Item('webpage');page.parent.libraryID=lib;page.parent.setField('title',item.title||url);page.parent.setField('url',url);}
       page.parent.addToCollection(col.id);await page.parent.saveTx();
       if(!att)att=await Zotero.Attachments.importFromSnapshotContent({url,title:'원문 스냅샷',parentItemID:page.parent.id,snapshotContent:html});

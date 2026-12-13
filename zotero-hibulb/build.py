@@ -14,9 +14,12 @@ version = manifest['version']
 args.output.mkdir(parents=True, exist_ok=True)
 output = args.output / f'hibulb-zotero-{version}.xpi'
 with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
-    for name in ('manifest.json', 'bootstrap.js', 'sync.js', 'preferences.xhtml', 'reader.js', 'reader.css', 'note.css', 'icon.png'):
+    for name in ('manifest.json', 'bootstrap.js', 'sync.js', 'preferences.xhtml', 'reader.js', 'reader.css', 'note.css'):
         archive.write(root / name, name)
-    archive.write(root.parent / 'pastel-pen/extension/anchors.js', 'anchors.js')
+    shared = root.parent / 'pastel-pen' / 'extension'
+    archive.write(shared / 'anchors.js', 'anchors.js')
+    for name in ('mark.svg', 'sajok.svg'):
+        archive.write(shared / 'icons' / name, name)
     for file in sorted((root / 'vendor').iterdir()):
         archive.write(file, 'vendor/' + file.name)
 zotero = manifest['applications']['zotero']

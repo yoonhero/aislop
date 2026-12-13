@@ -1,27 +1,31 @@
-.hibulb-enabled .toolbar > .center > .highlight,
-.hibulb-enabled .toolbar .toolbar-button.highlight,
-.hibulb-enabled .toolbar .toolbar-button.note,
-.hibulb-enabled .selection-popup,
-.hibulb-enabled[data-hibulb-primary-popup] .primary-view .annotation-popup,
-.hibulb-enabled[data-hibulb-secondary-popup] .secondary-view .annotation-popup { display: none !important; }
-.hibulb-tools { display: inline-flex; align-items: center; gap: 2px; }
+.hibulb-enabled[data-hibulb-primary-popup=selection] .primary-view .selection-popup,
+.hibulb-enabled[data-hibulb-secondary-popup=selection] .secondary-view .selection-popup,
+.hibulb-enabled[data-hibulb-primary-popup=annotation] .primary-view .annotation-popup,
+.hibulb-enabled[data-hibulb-secondary-popup=annotation] .secondary-view .annotation-popup { display: none !important; }
+.hibulb-enabled .toolbar .toolbar-button:is(.highlight, .note).active {
+  border-radius: 2px; background: #76283d; color: white; --fill-primary: white;
+}
+.hibulb-enabled {
+  --sajok-paper: light-dark(#fbfbf8, #1e1d20);
+  --sajok-line: light-dark(#d2d2cb, #454349);
+  --sajok-accent: light-dark(#76283d, #efa8b4);
+  --sajok-serif: "Iowan Old Style", Palatino, Georgia, "AppleMyungjo", serif;
+}
 .hibulb-button, .hibulb-swatch, .hibulb-sidebar-note {
   appearance: none; border: 0; background: transparent; color: var(--fill-primary, CanvasText);
-  border-radius: 5px; padding: 5px; width: 28px; height: 28px; cursor: pointer;
+  border-radius: 2px; padding: 5px; width: 28px; height: 28px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .hibulb-button:hover, .hibulb-sidebar-note:hover { background: var(--fill-quinary, #8882); }
 .hibulb-button:disabled { opacity: .35; cursor: default; }
-.hibulb-button:focus-visible, .hibulb-swatch:focus-visible { outline: 2px solid var(--color-accent, #3875d7); outline-offset: -2px; }
+.hibulb-sidebar-note:focus-visible, .hibulb-button:focus-visible, .hibulb-swatch:focus-visible { outline: 2px solid var(--sajok-accent); outline-offset: -2px; }
 .hibulb-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.hibulb-button[aria-pressed=true] { background: color-mix(in srgb, #ffd400 24%, transparent); color: light-dark(#8a5a10, #ffdc77); }
-.hibulb-button[aria-pressed=true] svg { fill: color-mix(in srgb, #ffd400 35%, transparent); }
 .hibulb-view { position: fixed; overflow: clip; pointer-events: none; z-index: 10; font: 13px/1.45 -apple-system, system-ui, sans-serif; }
 .hibulb-view [hidden] { display: none !important; }
-.hibulb-actions { position: absolute; color: var(--fill-primary, CanvasText); background: var(--material-background, Canvas); border: 1px solid var(--color-panedivider, #8885); box-shadow: 0 2px 8px #0002; border-radius: 7px; pointer-events: auto; }
+.hibulb-actions { position: absolute; color: var(--fill-primary, CanvasText); background: var(--sajok-paper); border: 1px solid var(--sajok-line); box-shadow: 0 2px 8px #0002; border-radius: 3px; pointer-events: auto; }
 .hibulb-actions { display: flex; gap: 2px; padding: 3px; z-index: 4; max-width: calc(100% - 24px); flex-wrap: wrap; }
 .hibulb-swatch { width: 24px; }
-.hibulb-swatch::before { content: ''; width: 15px; height: 15px; border-radius: 50%; background: var(--swatch); border: 1px solid #0002; }
+.hibulb-swatch::before { content: ''; width: 15px; height: 15px; border-radius: 2px; background: var(--swatch); border: 1px solid #0002; }
 .hibulb-swatch[aria-pressed=true]::before { outline: 1px solid currentColor; outline-offset: 2px; }
 .hibulb-rail { position: absolute; top: 1px; right: 12px; width: 20px; bottom: 1px; pointer-events: none; z-index: 5; }
 .hibulb-marker { position: absolute; right: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; pointer-events: auto; }
@@ -30,16 +34,16 @@
 .hibulb-marker.grouped::before { box-shadow: 0 4px 0 color-mix(in srgb, var(--marker-color) 65%, transparent); }
 .hibulb-marker.in-view::before, .hibulb-marker:hover::before, .hibulb-marker:focus-visible::before { opacity: 1; }
 .hibulb-marker:hover, .hibulb-marker[aria-current=true] { background: color-mix(in srgb, var(--marker-color) 15%, transparent); }
-.hibulb-marker:focus-visible { outline: 2px solid var(--color-accent, #3875d7); outline-offset: -2px; }
-.hibulb-sidebar-note { width: 22px; height: 22px; }
-@media (prefers-reduced-motion: no-preference) { .hibulb-tools .hibulb-button { transition: color 160ms, background-color 160ms; } }
+.hibulb-marker:focus-visible { outline: 2px solid var(--sajok-accent); outline-offset: -2px; }
+.hibulb-sidebar-note { width: 22px; height: 22px; color: var(--sajok-accent); }
+.hibulb-sidebar-note::before { content: ""; width: 14px; height: 14px; background: currentColor; mask: url("resource://hibulb/mark.svg") center/contain no-repeat; }
 
-.hibulb-marker-list { position: absolute; right: 19px; width: min(270px, calc(100vw - 70px)); max-height: min(300px, 100%); box-sizing: border-box; overflow: auto; pointer-events: auto; padding: 5px; border: 1px solid var(--color-panedivider, #8885); border-radius: 7px; background: var(--material-background, Canvas); color: var(--fill-primary, CanvasText); box-shadow: 0 3px 12px #0002; }
+.hibulb-marker-list { position: absolute; right: 19px; width: min(270px, calc(100vw - 70px)); max-height: min(300px, 100%); box-sizing: border-box; overflow: auto; pointer-events: auto; padding: 5px; border: 1px solid var(--sajok-line); border-radius: 3px; background: var(--sajok-paper); color: var(--fill-primary, CanvasText); box-shadow: 0 3px 12px #0002; }
 .hibulb-marker-list button { display: block; border: 0; border-inline-start: 2px solid var(--marker-color); border-radius: 3px; padding: 7px 10px; width: 100%; background: transparent; color: inherit; text-align: start; font: inherit; cursor: pointer; }
 .hibulb-marker-list button + button { margin-top: 5px; }
 .hibulb-marker-list button:hover, .hibulb-marker-list button:focus-visible { background: var(--fill-quinary, #8882); }
-.hibulb-marker-list button:focus-visible { outline: 2px solid var(--color-accent, #3875d7); outline-offset: -2px; }
+.hibulb-marker-list button:focus-visible { outline: 2px solid var(--sajok-accent); outline-offset: -2px; }
 .hibulb-marker-list span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.hibulb-marker-page { font-size: 11px; opacity: .6; margin-bottom: 3px; }
-.hibulb-marker-quote { opacity: .75; }
-.hibulb-marker-note { font-weight: 500; margin-top: 4px; }
+.hibulb-marker-page { font-size: 11px; color: var(--sajok-accent); margin-bottom: 3px; }
+.hibulb-marker-quote { font: 15px/1.52 var(--sajok-serif); }
+.hibulb-marker-note { opacity: .78; margin-top: 4px; }

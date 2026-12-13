@@ -1,4 +1,4 @@
-name: Release HiBulb for Zotero
+name: Release 사족 for Zotero
 on:
   push:
     tags:
@@ -22,6 +22,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "hibulb-zotero-v$version"
           node --check zotero-hibulb/bootstrap.js
           node --check zotero-hibulb/reader.js
+          node --check zotero-hibulb/sync.js
           python3 zotero-hibulb/build.py release
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish update channel
@@ -36,5 +37,5 @@ jobs:
             gh release upload "$tag" "release/hibulb-zotero-$VERSION.xpi"
             gh release upload "$tag" release/updates.json --clobber
           else
-            gh release create "$tag" --target "$GITHUB_SHA" --title 'HiBulb for Zotero updates' --notes-file zotero-hibulb/README.md --latest=false "release/hibulb-zotero-$VERSION.xpi" release/updates.json
+            gh release create "$tag" --target "$GITHUB_SHA" --title '사족 for Zotero updates' --notes-file zotero-hibulb/README.md --latest=false "release/hibulb-zotero-$VERSION.xpi" release/updates.json
           fi

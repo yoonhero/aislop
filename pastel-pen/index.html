@@ -6,63 +6,11 @@
 <meta name="description" content="웹에서 읽은 문장과 수식에 주석을 달고, 원문과 함께 다시 읽습니다. 사족의 서재를 Zotero 문헌과 연결해 보세요.">
 <link rel="icon" href="extension/icons/mark.svg">
 <link rel="stylesheet" href="extension/ui.css">
-<style>
-main { width:min(1120px,88%); margin:auto; padding-bottom:28px; }
-nav,footer { display:flex; align-items:center; gap:24px; padding:20px 0; font-size:13px; }
-nav { border-bottom:1px solid var(--ink); }
-nav a,footer a { color:inherit; text-decoration:none; }
-a:hover { text-decoration:underline; }
-nav a:first-child,footer a:first-child { margin-right:auto; }
-.mast { display:flex; align-items:center; gap:11px; font:20px Georgia,serif; letter-spacing:.13em; }
-.mast img { width:30px; }
-header { container-type:inline-size; position:relative; isolation:isolate; display:grid; }
-header > div,figure { grid-area:1/1; }
-h1 { margin:0; padding-top:7cqw; }
-h1 img { width:25cqw; display:block; }
-header p { margin:2.4cqw 0 0; font:clamp(18px,2cqw,23px)/1.55 var(--serif); letter-spacing:-.045em; }
-figure { background:var(--paper); margin:0 0 0 auto; width:88%; position:relative; z-index:-1; }
-figure img { width:100%; display:block; }
-figcaption { position:absolute; inset:76% 0 auto 72%; color:var(--accent); font-size:clamp(13px,1.25cqw,16px); line-height:1.65; }
-figcaption strong { display:block; font:500 1.28em var(--serif); margin-bottom:5px; }
-figcaption span { font-size:.83em; margin-left:.4em; }
-.leader { position:absolute; top:77.8%; left:59%; width:11.5%; height:5%; transform:scaleY(-1); color:var(--accent); overflow:visible; }
-label { display:inline-flex; position:absolute; left:0; bottom:4cqw; gap:9px; align-items:center; cursor:pointer; font-size:13px; color:var(--muted); }
-input { accent-color:var(--accent); width:16px; height:16px; margin:0; }
-header:not(:has(:checked)) :is(figcaption,.leader) { visibility:hidden; }
-article { display:grid; grid-template-columns:repeat(3,1fr); column-gap:5%; padding:30px 0 38px; border-block:1px solid var(--ink); }
-h2 { display:flex; align-items:baseline; gap:12px; font:600 18px/1.5 system-ui,sans-serif; letter-spacing:-.045em; }
-i { font:italic 17px Georgia,serif; color:var(--accent); }
-article p { font:16px/1.8 var(--serif); margin:12px 0 0; }
-details { padding:20px 0; font-size:14px; line-height:1.8; }
-details p { max-width:55em; }
-summary { cursor:pointer; }
-footer { border-top:1px solid var(--line); color:var(--muted); flex-wrap:wrap; }
-@media (max-width:830px) {
-  nav,footer { font-size:12px; gap:15px; }
-  .mast { font-size:16px; gap:6px; }
-  .mast img { width:24px; }
-  header { display:block; }
-  h1 { padding-top:10cqw; }
-  h1 img { width:35cqw; }
-  header p { font-size:clamp(16px,3.4cqw,21px); margin-top:4cqw; }
-  figure { margin:-4cqw 0 95px; width:100%; }
-  figcaption { inset:102% 0 auto 47%; }
-  figcaption strong { font-size:16px; }
-  .leader { height:18%; width:12%; top:82.8%; left:47%; transform:scaleX(-1); }
-  label { position:static; margin-top:20px; }
-  article { grid-template-columns:1fr; row-gap:24px; padding:28px 0; }
-  article p { margin-top:6px; }
-}
-@media (max-width:500px) {
-  figure { margin:-2cqw 0 76px; }
-  figcaption { inset:105% 0 auto 47%; }
-  .leader { height:20%; }
-  footer { row-gap:12px; }
-}
-</style>
+<link rel="stylesheet" href="cover.css">
 <main>
   <nav aria-label="바로가기">
     <a class="mast" href="./"><img alt="" src="extension/icons/mark.svg">SAJOK</a>
+    <a href="../zotero-hibulb/">Zotero</a>
     <a href="reading-test.html">수식 예문</a>
     <a href="#install">설치 안내</a>
   </nav>

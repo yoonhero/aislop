@@ -1,1 +1,53 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HiBulb for Zotero</title><link rel="stylesheet" href="../project-theme.css"><main><h1>HiBulb for Zotero</h1><p>논문에 하이라이트를 남기고, 그 구절 옆에 생각을 붙이세요.</p><p>Zotero 10.0에서 PDF·웹 스냅샷·EPUB의 주석과 여백 메모를 함께 읽습니다. 메모는 본문 위치를 따라가고, 스크롤바 옆 표식으로 다시 찾아갈 수 있습니다.</p><p><a href="https://github.com/yoonhero/aislop/releases/tag/hibulb-zotero-updates">플러그인 다운로드</a> · <a href="https://github.com/yoonhero/aislop/tree/codex/hibulb-zotero/zotero-hibulb">소스와 사용법</a></p></main></html>
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사족 · Sajok — Zotero 리더 플러그인</title>
+<meta name="description" content="PDF, 웹 스냅샷과 EPUB에 여백 메모를 달고 사족의 Firefox 서재와 함께 읽습니다.">
+<link rel="icon" href="../pastel-pen/extension/icons/mark.svg">
+<link rel="stylesheet" href="../pastel-pen/extension/ui.css">
+<link rel="stylesheet" href="../pastel-pen/cover.css">
+<main>
+  <nav aria-label="바로가기">
+    <a class="mast" href="./"><img alt="" src="../pastel-pen/extension/icons/mark.svg">SAJOK</a>
+    <a href="../pastel-pen/">Firefox</a>
+    <a href="#install">설치 안내</a>
+  </nav>
+  <header>
+    <div>
+      <h1><img src="../pastel-pen/extension/icons/sajok.svg" alt="사족"></h1>
+      <p>논문의 여백에 생각을 적는<br>Zotero 리더 플러그인</p>
+    </div>
+    <label><input type="checkbox" checked>주석 보기</label>
+    <figure>
+      <img class="specimen" src="../pastel-pen/extension/icons/specimen.png" width="1536" alt="두 발로 걷는 뱀의 도감 삽화">
+      <svg class="leader" viewBox="0 0 130 40" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 0H24C46 0 47 39 70 39H130" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+        <path d="M0 0h0" stroke="currentColor" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <figcaption><strong>사족<span lang="zh-Hant">蛇足</span></strong>뱀의 발. 굳이 덧붙인 말.</figcaption>
+    </figure>
+  </header>
+  <article aria-label="사족 사용법">
+    <section><h2><i>01</i>구절 표시</h2><p>PDF, 웹 스냅샷, EPUB에서 문장을 선택하세요. 주석의 색을 고르거나 여백에 메모를 쓸 수 있습니다.</p></section>
+    <section><h2><i>02</i>여백 메모</h2><p>메모를 눌러 수정하고 위쪽 손잡이로 자리를 옮기세요. 접어 둔 메모는 사이드바의 사족 표식으로 다시 엽니다.</p></section>
+    <section><h2><i>03</i>다시 읽기</h2><p>문서 오른쪽에 표시한 구절이 모입니다. 표식에 마우스를 올려 내용을 확인하고 원하는 구절로 이동하세요.</p></section>
+  </article>
+  <details id="install">
+    <summary>Zotero 설치와 Firefox 연결</summary>
+    <p><a href="https://github.com/yoonhero/aislop/releases/download/hibulb-zotero-updates/hibulb-zotero-0.2.0.xpi?download=1">사족 0.2.0 내려받기</a>를 누른 뒤 Zotero 10.0의 도구 → 플러그인 → 톱니바퀴 → 파일에서 플러그인 설치에서 XPI 파일을 선택하세요.</p>
+    <p>HiBulb 사용자는 기존 플러그인의 업데이트를 확인하세요. Firefox와 이미 연결했다면 같은 서재를 그대로 사용할 수 있습니다.</p>
+    <p>처음 연결할 때는 Zotero 설정 → 사족에서 연결 코드를 복사한 뒤 Firefox의 사족 → Zotero 자동 동기화에 입력하세요.</p>
+    <a href="https://github.com/yoonhero/aislop/releases/tag/hibulb-zotero-updates">Zotero 배포 기록 ↗</a>
+  </details>
+  <footer>
+    <a href="../">← aislop</a>
+    <a href="../pastel-pen/extension/icons/mark.svg" download>표식 ↓</a>
+    <a href="../pastel-pen/extension/icons/sajok.svg" download>한글 로고 ↓</a>
+    <a href="../pastel-pen/extension/icons/specimen.png" download>도판 ↓</a>
+  </footer>
+</main>
+<script>
+document.querySelector('a[href="#install"]').onclick = () => { document.getElementById('install').open = true; };
+</script>
+</html>
