@@ -125,8 +125,30 @@ var FirefoxSync = (() => {
     tracked.set(annotation.id,{id,attachment:annotation.parentID});
     if(wasRemoved(id))Services.prefs.clearUserPref(removedKey(id));
   }
+  // Watchers wait outside the mutation queue. The revision also covers the
+  // interval between reading an annotation and subscribing to its changes.
+  const watchers=new Set();
+  let revision;
+  function watch(since) {
+    if(!revision||since!==revision)return 200;
+    const {setTimeout,clearTimeout}=ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+    return new Promise(resolve=>{
+      const finish=status=>{
+        clearTimeout(timer);
+        watchers.delete(finish);
+        resolve(status);
+      };
+      const timer=setTimeout(()=>finish(204),25000);
+      watchers.add(finish);
+    });
+  }
+  function invalidate() {
+    revision=null;
+    for(const finish of watchers)finish(200);
+  }
   function notify(event,type,ids) {
-    if(event!=='delete'&&event!=='trash')return;
+    invalidate();
+    if(type!=='item'||(event!=='delete'&&event!=='trash'))return;
     for(const itemID of ids){
       const link=tracked.get(itemID);
       if(!link)continue;
@@ -139,6 +161,8 @@ var FirefoxSync = (() => {
   }
   async function pull({known:ids,includeRemoved}) {
     if(!Array.isArray(ids))return 400;
+    const stamp=revision??=Services.uuid.generateUUID().toString();
+    const headers={'Content-Type':'application/json','X-Sajok-Revision':stamp};
     const known=new Set(ids),updates=[];
     for(const {parent,att,page} of snapshots()){
       let source;
@@ -153,14 +177,16 @@ var FirefoxSync = (() => {
             source ||= documentIndex(await Zotero.File.getContentsAsync(await att.getFilePathAsync()));
             const anchor=exportRange(source,JSON.parse(annotation.annotationPosition));
             if(!anchor?.exact.trim())continue;
+            const layout=readLayout(att,annotation.key);
             Object.assign(record,anchor,{url:page.slice('urn:hibulb:page:'.length),title:parent.getField('title'),
               quote:annotation.annotationText||anchor.exact,createdAt:Zotero.Date.sqlToISO8601(annotation.dateAdded),
-              paper:record.color,folded:!record.note});
-          }catch(error){Zotero.logError(error);continue;}
+              paper:record.color,folded:!(record.note||layout.open)});
+          }catch(error){delete headers['X-Sajok-Revision'];Zotero.logError(error);continue;}
         }
         if(!relation){
           annotation.addRelation(predicate,recordURI(id));
-          await annotation.saveTx();
+          // A link-only save must not replace a reader's in-progress comment.
+          await annotation.saveTx({skipNotifier:true});
           track(annotation,id);
         }
         updates.push(record);
@@ -171,7 +197,7 @@ var FirefoxSync = (() => {
         if(wasRemoved(id)&&!await linked(recordURI(id)))updates.push({id,removed:true});
       }
     }
-    return [200,'application/json',JSON.stringify(updates)];
+    return [200,headers,JSON.stringify(updates)];
   }
   async function receive({item,removed,snapshot,fields}) {
     if(!item||!/^[-_\w]{1,128}$/.test(item.id)||typeof item.exact!=='string'||!item.exact.trim()||
@@ -220,10 +246,13 @@ var FirefoxSync = (() => {
       await annotation.saveTx();
     }
     track(annotation,item.id);
-    const layout='extensions.hibulb.layout.'+att.libraryID+'.'+att.key+'.'+annotation.key;
-    const previous=JSON.parse(Zotero.Prefs.get(layout,true)||'{}'),p=item.placement;
-    Zotero.Prefs.set(layout,JSON.stringify({...previous,open:!item.folded,...(p&&[p.x,p.y,p.w].every(Number.isFinite)?{x:p.x,dy:p.y,scale:p.w/300}:{})}),true);
-    for(const [reader,session] of sessions)if(reader.itemID===att.id)session?.schedule();
+    const layout=layoutKey(att,annotation.key);
+    const previous=readLayout(att,annotation.key),p=item.placement;
+    const next={...previous,open:!item.folded,...(p&&[p.x,p.y,p.w].every(Number.isFinite)?{x:p.x,dy:p.y,scale:p.w/300}:{})};
+    if(Object.keys(next).some(k=>previous[k]!==next[k])){
+      Zotero.Prefs.set(layout,JSON.stringify(next),true);
+      layoutChanged(att.id,annotation.key);
+    }
     return 204;
   }
   let pending=Promise.resolve(),observer;
@@ -232,11 +261,12 @@ var FirefoxSync = (() => {
     try {
       for(const {att} of snapshots())for(const a of att.getAnnotations())track(a);
     }catch(error){Zotero.logError(error);}
-    observer=Zotero.Notifier.registerObserver({notify},['item'],'sajok-sync');
+    observer=Zotero.Notifier.registerObserver({notify},['item','collection','collection-item','file'],'sajok-sync');
     class Endpoint {
       supportedMethods=['POST'];supportedDataTypes=['application/json'];
       init({headers,data}){
         if(headers['x-hibulb-pair']!==Zotero.Prefs.get(pref,true))return 403;
+        if(data?.action==='watch')return watch(data.revision);
         const result=pending.then(()=>data?.action==='pull'?pull(data):receive(data));
         pending=result.catch(e=>Zotero.logError(e));return result;
       }
@@ -246,6 +276,7 @@ var FirefoxSync = (() => {
   return {start,stop(){
     delete Zotero.Server.Endpoints[path];
     if(observer)Zotero.Notifier.unregisterObserver(observer);
+    invalidate();
     return pending;
   }};
 })();

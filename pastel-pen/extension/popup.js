@@ -48,7 +48,7 @@ boot().catch(console.warn);
   async function status() {
     const stored = await browser.storage.local.get(key);
     $("pair").hidden = $("pair").labels[0].hidden = Boolean(stored[key]);
-    const pending = stored[key] ? Object.keys(await browser.storage.local.get(null)).filter(k => k.startsWith("hibulb.pending.")).length : 0;
+    const pending = stored[key] ? await browser.runtime.sendMessage({ type: "sajok-pending-count" }) : 0;
     $("syncStatus").textContent = stored[key] ? (pending ? pending + "건 대기 중" : "연결됨") : "연결 안 됨";
     $("connect").textContent = stored[key] ? "연결 해제" : "연결";
   }

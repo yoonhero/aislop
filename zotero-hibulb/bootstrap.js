@@ -22,6 +22,21 @@ async function startup({ rootURI }) {
   for (const reader of Zotero.Reader._readers) mount({ reader });
 }
 
+function layoutKey(item, id) {
+  return 'extensions.hibulb.layout.' + item.libraryID + '.' + item.key + '.' + id;
+}
+
+function readLayout(item, id) {
+  try { return JSON.parse(Zotero.Prefs.get(layoutKey(item, id), true) || '{}') || {}; }
+  catch { return {}; }
+}
+
+function layoutChanged(itemID, id) {
+  for (const [reader, session] of sessions) {
+    if (reader.itemID === itemID) session?.layoutChanged(id);
+  }
+}
+
 async function mount({ reader }) {
   if (sessions.has(reader)) return;
   sessions.set(reader, null);
@@ -30,17 +45,11 @@ async function mount({ reader }) {
     await reader._initPromise;
     if (!active || !reader._iframeWindow) { sessions.delete(reader); return; }
     const item = Zotero.Items.get(reader.itemID);
-    const prefix = 'extensions.hibulb.layout.' + item.libraryID + '.' + item.key + '.';
     const host = {
-      getLayout(id) {
-        try { return JSON.parse(Zotero.Prefs.get(prefix + id, true) || '{}') || {}; }
-        catch { return {}; }
-      },
+      getLayout: id => readLayout(item, id),
       setLayout(id, changes) {
-        Zotero.Prefs.set(prefix + id, JSON.stringify({ ...this.getLayout(id), ...changes }), true);
-        for (const [other, session] of sessions) {
-          if (other.itemID === reader.itemID) session?.schedule();
-        }
+        Zotero.Prefs.set(layoutKey(item, id), JSON.stringify({ ...this.getLayout(id), ...changes }), true);
+        layoutChanged(reader.itemID, id);
       },
       async render(source) {
         const markdown = ChromeUtils.importESModule('resource://hibulb/vendor/markdown.mjs');

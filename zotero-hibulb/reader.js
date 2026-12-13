@@ -7,6 +7,7 @@ var SajokReader = class {
     this.win = this.doc.defaultView;
     this.views = new Map();
     this.cards = new Map();
+    this.layouts = new Map();
     this.noteUI = new Map();
     this.cleanups = [];
     this.annotations = this.core._state.annotations;
@@ -75,6 +76,11 @@ var SajokReader = class {
   listen(node, name, callback, options) {
     node.addEventListener(name, callback, options);
     this.cleanups.push(() => node.removeEventListener(name, callback, options));
+  }
+
+  layoutChanged(id) {
+    this.layouts.delete(id);
+    this.schedule();
   }
 
   schedule() {
@@ -570,6 +576,10 @@ var SajokReader = class {
         this.openNote(placed.id);
       }
     }
+    if (this.annotations !== state.annotations && this.layouts.size) {
+      const live = new Set(state.annotations.map(a => a.id));
+      for (const id of this.layouts.keys()) if (!live.has(id)) this.layouts.delete(id);
+    }
     this.annotations = state.annotations;
     if (state.tool.type !== 'note') this.placing = false;
     for (const session of this.views.values()) {
@@ -620,7 +630,8 @@ var SajokReader = class {
       const offset = horizontal ? Math.abs(scroller.scrollLeft) + (scroller.scrollLeft < 0 ? frameRect.width - rect[2] : rect[0]) : rect[1] + scroller.scrollTop;
       locations.push({ annotation: a, top: Math.max(0, Math.min(1, offset / total)) * Math.max(0, frameRect.height - 22), inView: !outsideX && rect[3] >= 0 && rect[1] <= frameRect.height });
       const key = (session.primary ? 'p:' : 's:') + a.id;
-      const placement = this.host.getLayout(a.id);
+      if (!this.layouts.has(a.id)) this.layouts.set(a.id, this.host.getLayout(a.id));
+      const placement = this.layouts.get(a.id);
       if (!placement.open) continue;
       cardIDs.add(key);
       const paper = this.paper(view, a);
@@ -698,10 +709,29 @@ var SajokReader = class {
       if (last && location.top - last[0].top < 20) last.push(location);
       else groups.push([location]);
     }
-    const selected = this.core._state.selectedAnnotationIDs;
-    const signature = JSON.stringify(groups.map(group => group.map(({ annotation: a, top, inView }) => [a.id, a.text, a.comment, a.color, Math.round(top), inView, selected.includes(a.id)])));
-    if (session.markerSignature === signature) return;
-    session.markerSignature = signature;
+    const selected = new Set(this.core._state.selectedAnnotationIDs);
+    const update = (marker, group) => {
+      const top = Math.round(group[0].top) + 'px';
+      if (marker.style.top !== top) marker.style.top = top;
+      marker.classList.toggle('in-view', group.some(item => item.inView));
+      const current = String(group.some(item => selected.has(item.annotation.id)));
+      if (marker.getAttribute('aria-current') !== current) marker.setAttribute('aria-current', current);
+    };
+    // Scrolling and selection move existing buttons. Only content or regrouping
+    // requires rebuilding their labels, previews and handlers.
+    const prior = session.markers;
+    if (prior?.length === groups.length && groups.every((group, i) => {
+      const saved = prior[i].items;
+      return saved.length === group.length && group.every(({ annotation: a }, j) => {
+        const b = saved[j];
+        return a.id === b.id && a.color === b.color && a.text === b.text &&
+          a.comment === b.comment && a.type === b.type && a.pageLabel === b.pageLabel;
+      });
+    })) {
+      groups.forEach((group, i) => update(prior[i].marker, group));
+      return;
+    }
+    session.markers = [];
     session.rail.replaceChildren();
     session.rail.toggleAttribute('data-tabstop', groups.length > 0);
     const label = a => [a.pageLabel && a.pageLabel + '쪽', a.text, a.comment].filter(Boolean).join(' · ').slice(0, 240) || '메모';
@@ -726,18 +756,18 @@ var SajokReader = class {
       marker.ariaLabel = group.length === 1 ? label(group[0].annotation) : group.length + '개의 주석 모아 보기';
       marker.ariaExpanded = 'false';
       marker.style.setProperty('--marker-color', group[0].annotation.color);
-      marker.style.top = group[0].top + 'px';
-      marker.classList.toggle('in-view', group.some(item => item.inView));
+      update(marker, group);
       marker.classList.toggle('has-note', group.some(({ annotation: a }) => a.comment?.trim() || a.type === 'note'));
       marker.classList.toggle('grouped', group.length > 1);
-      marker.setAttribute('aria-current', String(group.some(({ annotation: a }) => selected.includes(a.id))));
+      const items = group.map(({ annotation: { id, color, text, comment, type, pageLabel } }) =>
+        ({ id, color, text, comment, type, pageLabel }));
+      session.markers.push({ marker, items });
       const show = () => {
         if (marker.ariaExpanded === 'true' && session.rail.querySelector('.hibulb-marker-list')) return;
         dismiss();
         const list = this.el('div', 'hibulb-marker-list');
         list.setAttribute('role', 'group'); list.ariaLabel = '주석 선택';
-        for (const item of group) {
-          const a = item.annotation;
+        for (const a of items) {
           const b = this.el('button'); b.type = 'button'; b.ariaLabel = label(a);
           b.tabIndex = -1;
           b.style.setProperty('--marker-color', a.color);
@@ -749,7 +779,7 @@ var SajokReader = class {
           list.append(b);
         }
         session.rail.append(list);
-        list.style.top = Math.max(0, Math.min(group[0].top, session.rail.clientHeight - list.offsetHeight)) + 'px';
+        list.style.top = Math.max(0, Math.min(marker.offsetTop, session.rail.clientHeight - list.offsetHeight)) + 'px';
         marker.ariaExpanded = 'true';
       };
       // Replacing a marker under a stationary pointer fires pointerenter again.
@@ -757,7 +787,7 @@ var SajokReader = class {
       marker.onpointermove = show;
       marker.onfocus = show;
       marker.onclick = () => {
-        if (group.length === 1) { navigate(group[0].annotation.id); dismiss(); }
+        if (items.length === 1) { navigate(items[0].id); dismiss(); }
         else { show(); session.rail.querySelector('.hibulb-marker-list button')?.focus(); }
       };
       session.rail.append(marker);

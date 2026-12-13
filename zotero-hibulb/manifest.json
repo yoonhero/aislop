@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "사족",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "문장 옆에 메모를 달고, 주석을 따라 다시 읽고, Firefox 사족 서재와 연결하세요.",
   "author": "ysh",
   "icons": {

@@ -13,6 +13,7 @@ api.menus.onClicked.addListener((info, tab) => {
 });
 
 api.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "sajok-pending-count") return writes.then(HiBulbSync.count);
   if (message?.type === "PASTEL_PEN_OPEN_REVIEW") {
     const url = new URL(api.runtime.getURL("review.html"));
     if (message.id) url.searchParams.set("id", message.id);
@@ -69,7 +70,8 @@ api.runtime.onMessage.addListener((message, sender) => {
     const record = action === "add" ? data.items.find(entry => entry.id === value.id && entry.url === source) : item;
     const pending = await HiBulbSync.stage(action, record);
     await api.storage.local.set({ [key]: data, ...pending });
-    if (Object.keys(pending).length) HiBulbSync.schedule();
+    const [queued] = Object.keys(pending);
+    if (queued || action === "import") HiBulbSync.schedule(queued);
     if (action === "remove" && item && !data.items.some((entry) => entry.url === item.url)) {
       await api.storage.local.remove(articleKey(item.url));
     }

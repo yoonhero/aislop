@@ -144,6 +144,7 @@
   document.documentElement.append(shadow);
 
   let data = read();
+  let savedSource, saved;
   let url = page();
   let enabled = false;
   let article;
@@ -290,20 +291,25 @@
     const current = page();
     if (current !== url) {
       cachedIndex = null;
+      savedSource = null;
       for (const note of notes.values()) dropNote(note);
       dismissSelection();
       corner.reset();
       scopeInitialized = false;
       url = current;
     }
-    const nextArticle = findArticle();
+    const effective = S.resolve(data.prefs, url);
+    enabled = effective.enabled;
+    if (savedSource !== data.items) {
+      savedSource = data.items;
+      saved = data.items.filter(item => S.cleanPage(item.url) === url);
+    }
+    const nextArticle = enabled || saved.length ? findArticle() : null;
     if (nextArticle !== article) {
       if (article) resize.unobserve(article);
       article = nextArticle;
       if (article) resize.observe(article);
     }
-    const effective = S.resolve(data.prefs, url);
-    enabled = effective.enabled;
     syncDock();
     if (!scopeInitialized) {
       scope = effective.scope === "domain" ? "domain" : "page";
@@ -315,7 +321,6 @@
     const selectedColor = colorIndex(data.prefs.color);
     if (!range && !editing) color = selectedColor;
     syncScope();
-    const saved = data.items.filter((item) => S.cleanPage(item.url) === url);
     if (saved.length && checkedArticle !== url) {
       const source = checkedArticle = url;
       requestIdleCallback(async () => {
@@ -376,6 +381,12 @@
   function layout() {
     frame = null;
     if (page() !== url) return refresh();
+    if (!enabled) {
+      document.documentElement.removeAttribute("data-pastel-scrollbar");
+      if (!track.hidden) scrollUI.update(false);
+      if (marks.firstChild) marks.replaceChildren();
+      return;
+    }
     const width = document.documentElement.clientWidth;
     const height = window.innerHeight;
     const bounds = article?.getBoundingClientRect();
@@ -385,7 +396,7 @@
     const overflowY = getComputedStyle(scroller).overflowY;
     const viewportOverflow = overflowY === "visible" ? getComputedStyle(document.body).overflowY : overflowY;
     // Keep the native scrollbar when the page needs horizontal scrolling.
-    const replaceScrollbar = enabled && Boolean(css.sheet) && scrollLimit > 1 &&
+    const replaceScrollbar = Boolean(css.sheet) && scrollLimit > 1 &&
       scroller.scrollWidth <= width + 1 &&
       !["hidden", "clip"].includes(viewportOverflow);
     document.documentElement.toggleAttribute("data-pastel-scrollbar", replaceScrollbar);
