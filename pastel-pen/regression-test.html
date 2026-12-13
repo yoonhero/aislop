@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>사족 regression checks</title>
+<pre id="result">Running…</pre>
+<article>
+  <p id="target">Before <span class="katex"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^2</annotation></semantics></math><span>x²</span></span> and <math><mi>y</mi></math> after.</p>
+  <p>Try selecting this.</p>
+</article>
+<script src="extension/anchors.js"></script>
+<script src="extension/scope.js"></script>
+<script src="extension/model.js"></script>
+<script src="extension/note-preview.js"></script>
+<script src="extension/sticky.js"></script>
+<script>
+const result = document.querySelector("#result");
+function check(ok, name) {
+  if (!ok) throw Error(name);
+  result.textContent += "\n✓ " + name;
+}
+
+async function test() {
+  const A = PastelAnchors;
+  const index = A.index();
+  const range = document.createRange();
+  range.selectNodeContents(document.querySelector("#target"));
+  const span = A.selected(range, index);
+  const geometry = A.geometry(span, index);
+  check(geometry.formulas.length === 2 && geometry.ranges.length === 3, "Split text around nested equations");
+  check(index.text.split("x^2").length === 2, "Index KaTeX only once");
+  const last = document.querySelector("article p:last-child").firstChild;
+  range.setStart(last, 4);
+  range.setEnd(last, 13);
+  const { start, end } = A.selected(range, index);
+  check(index.text.slice(start, end) === "selecting", "Partial selection near the end");
+  check(A.locate({ exact: "abc" }, { text: "abcabc" }) === null, "Reject ambiguous matches");
+  check(A.locate({ exact: "abc", suffix: "" }, { text: "abcabcabc" }).start === 6, "Prefer a later unique match");
+
+  const writes = [];
+  const note = PastelSticky.create({ item: {}, save: () => new Promise((resolve, reject) => writes.push({ resolve, reject })) });
+  const edit = value => {
+    note.editor.value = value;
+    note.editor.oninput();
+    return note.flush();
+  };
+  const first = edit("one");
+  const second = edit("two");
+  check(note.flush() === second, "Wait for an in-flight save on blur or collapse");
+  writes[0].reject();
+  await first;
+  note.update({ note: "one" });
+  check(note.editor.value === "two", "Ignore stale updates during a save");
+  writes[1].reject();
+  check(await second === false, "Keep a failed draft open");
+  const retry = note.flush();
+  writes[2].resolve();
+  check(await retry && note.editor.value === "two", "Retry the latest draft");
+  note.dispose();
+  result.textContent += "\nPASS";
+}
+window.onload = () => test().catch(error => { result.textContent += "\nFAIL " + error; });
+</script>

@@ -13,7 +13,7 @@ for file in markdown.js math.js package.json package-lock.json; do
   cp "$project_dir/note-renderer/$file" "$stage/note-renderer/"
 done
 cat > "$stage/README.md" <<'BUILD'
-HiBulb Firefox extension source
+사족 Firefox extension source
 
 Use Node.js 24 and npm. From the root of this archive, run:
 

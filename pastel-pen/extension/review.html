@@ -1,30 +1,39 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HiBulb · Notebook</title>
-  <link rel="icon" href="icons/hibulb.png">
+  <title>사족 · 서재</title>
+  <link rel="icon" href="icons/mark.svg">
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="sticky.css">
 </head>
 <body class="notebook">
   <aside id="sidebar">
-    <header class="brand"><img src="icons/hibulb.png" alt="">HiBulb</header>
-    <label class="search"><span class="sr-only">Search notebook</span><input id="search" type="search" placeholder="Find a note or passage…"></label>
-    <nav id="entries" aria-label="Saved article notebooks"></nav>
+    <header class="brand"><img src="icons/mark.svg" alt=""><img src="icons/sajok.svg" alt="사족"></header>
+    <label class="search"><span class="sr-only">서재 검색</span><input id="search" type="search" placeholder="구절과 메모 검색"></label>
+    <div class="index-label eyebrow">목차 <span id="count"></span></div>
+    <nav id="entries" aria-label="저장한 글"></nav>
     <footer>
-      <label class="file">Import<input id="importFile" type="file" accept=".json,.jsonl"></label>
-      <button id="exportBtn" type="button">Export</button>
+      <label class="file">가져오기<input id="importFile" type="file" accept=".json,.jsonl"></label>
+      <button id="exportBtn" type="button">내보내기</button>
       <output id="notice" role="status"></output>
     </footer>
   </aside>
   <main id="reader"></main>
+  <dialog id="zotero" aria-labelledby="zTitle">
+    <form method="dialog"><button aria-label="닫기">×</button></form>
+    <span class="eyebrow">Zotero · 내 서재</span>
+    <h2 id="zTitle"></h2>
+    <div id="zBody"></div>
+    <output id="zStatus" role="status"></output>
+  </dialog>
   <script src="scope.js"></script>
   <script src="model.js"></script>
   <script src="anchors.js"></script>
   <script src="note-preview.js"></script>
   <script src="sticky.js"></script>
+  <script src="zotero.js"></script>
   <script src="review.js"></script>
 </body>
 </html>

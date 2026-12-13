@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 215 104" fill="#191a1b">
+  <title>사족</title>
+  <style>@media(prefers-color-scheme:dark){svg{fill:#f8f7f3}}</style>
+  <path d="M22 11H47C46 40 35 64 2 81L0 78C20 61 28 41 28 16L22 14Z"/>
+  <path d="M36 36Q44 55 68 64L60 80Q40 68 33 43Z"/>
+  <path d="M67 3L88 1V46H94L101 38L109 49V51H88V99L72 103V10L67 6Z"/>
+  <g transform="translate(5 0)">
+  <path d="M119 6H183L190 1L201 10H168C159 33 141 41 113 45L112 42Q143 33 149 10H120Z"/>
+  <path d="M157 16Q171 28 204 32L197 46Q173 41 155 21Z"/>
+  <path d="M145 40L166 39V57H191L198 50L209 60V62H109L108 57H150V45Z"/>
+  <path d="M121 72H177L183 68L196 75L192 79V99L175 103V77H122Z"/>
+  </g>
+</svg>

@@ -25,8 +25,8 @@
     const view = PastelPen.element("div", "sticky-preview");
     view.hidden = true;
     view.tabIndex = 0;
-    view.ariaLabel = "Note preview. Press Enter to edit.";
-    view.title = "Click to edit note";
+    view.ariaLabel = "메모 미리보기. Enter를 눌러 수정하세요.";
+    view.title = "클릭해서 수정";
     editor.after(view);
     let cachedSource;
     let cachedHTML;
@@ -82,7 +82,7 @@
         cachedHTML = html;
         if (!editor.matches(":focus")) show(html);
       } catch (error) {
-        console.warn("HiBulb could not render a note", error);
+        console.warn("사족 · 메모를 표시하지 못했습니다.", error);
         if (!disposed && editor.value === source) {
           view.hidden = true;
           editor.hidden = false;

@@ -49,33 +49,28 @@
   const track = scrollUI.rail;
   const dock = el("div", "dock");
   dock.role = "group";
-  dock.ariaLabel = "HiBulb tools";
+  dock.ariaLabel = "사족";
   const penMenu = el("div", "pen-menu");
   penMenu.id = "pen-settings";
   penMenu.hidden = true;
-  const bulb = iconButton("Highlight this page", "M9 15.5v-1a5 5 0 1 1 6 0v1zM9 18h6m-5 2.5h4",
-    () => setPower("page"), "bulb");
-  bulb.ariaPressed = "false";
-  const bulbRays = bulb.querySelector("path").cloneNode();
-  bulbRays.classList.add("bulb-rays");
-  bulbRays.setAttribute("d", "M12 1.5v2M4.4 4.6l1.4 1.4m12.4 0 1.4-1.4M2 10.5h2m16 0h2");
-  bulb.querySelector("svg").append(bulbRays);
-  const penState = el("span", "pen-state");
-  bulb.append(penState);
-  const scopeButton = iconButton("Highlight scope", "m7 14 5-5 5 5",
+  const pen = iconButton("이 페이지에 표시", "m5 15 12-12 4 4-12 12-6 2zM14 6l4 4M5 15l4 4M13 21h8",
+    () => setPower("page"), "pen");
+  pen.ariaPressed = "false";
+  const scopeButton = iconButton("적용 범위", "m7 14 5-5 5 5",
     () => setMenu(penMenu.hidden), "scope-toggle");
   scopeButton.ariaExpanded = "false";
   scopeButton.setAttribute("aria-controls", penMenu.id);
-  const notebook = iconButton("Notebook", "M6 3.5h12v17H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zm1.5 0v17M11 8h4m-4 3.5h4", async () => {
-    if (data.items.some((item) => item.url === url)) await saveArticle(A.index());
+  const notebook = button("", async () => {
+    if (data.items.some((item) => item.url === url)) await saveArticle(pageIndex());
     return browser.runtime.sendMessage({ type: "PASTEL_PEN_OPEN_REVIEW", source: url });
-  });
-  const penPower = button("Turn pen on", () => setPower(scope, true), "pen-power");
+  }, "library");
+  notebook.title = notebook.ariaLabel = "사족 서재 열기";
+  const penPower = button("형광펜 켜기", () => setPower(scope, true), "pen-power");
   const scopes = el("fieldset", "pen-scopes");
-  scopes.append(el("legend", "", "Highlight scope"));
+  scopes.append(el("legend", "", "적용 범위"));
   let scope = "page";
   let scopeInitialized = false;
-  const scopeChoices = [["page", "This page"], ["domain", "This domain"]].map(([value, title]) => {
+  const scopeChoices = [["page", "이 페이지"], ["domain", "사이트 전체"]].map(([value, title]) => {
     const label = el("label", "scope-choice");
     const radio = el("input");
     radio.type = "radio";
@@ -93,24 +88,24 @@
   const scopeHint = el("p", "scope-hint");
   scopeHint.hidden = true;
   penMenu.append(penPower, scopes, scopeHint);
-  dock.append(bulb, scopeButton, notebook, penMenu);
+  dock.append(pen, scopeButton, notebook, penMenu);
   const corner = PastelCorner.create({ dock, rail: track, menu: penMenu, closeMenu: () => setMenu(false), onChange: schedule });
   const tray = el("div", "tray");
   tray.hidden = true;
   tray.setAttribute("role", "group");
-  tray.ariaLabel = "Highlight selection";
+  tray.ariaLabel = "선택한 구절";
   tray.addEventListener("mousedown", (event) => event.preventDefault());
   const palette = el("div", "palette");
   palette.id = "pastel-colours";
   palette.hidden = true;
   palette.setAttribute("role", "group");
-  palette.ariaLabel = "Highlight colours";
+  palette.ariaLabel = "형광펜 색상";
   const paletteToggle = button("", (event) => {
     setPalette(true);
     if (event.detail === 0) swatches[color].focus({ preventScroll: true });
   }, "palette-toggle");
   paletteToggle.setAttribute("aria-controls", palette.id);
-  paletteToggle.title = paletteToggle.ariaLabel = "Choose highlight colour";
+  paletteToggle.title = paletteToggle.ariaLabel = "색상 선택";
   paletteToggle.ariaExpanded = "false";
   const swatches = colors.map(([name, color], i) => {
     const b = button("", () => setColor(i), "swatch");
@@ -120,17 +115,19 @@
     palette.append(b);
     return b;
   });
-  palette.append(iconButton("Back to highlight actions", "m14 6-6 6 6 6",
+  palette.append(iconButton("뒤로", "m14 6-6 6 6 6",
     () => setPalette(false, true), "palette-back"));
-  const save = iconButton("Highlight", "m5 12 4 4 10-10", () => saveSelection(false), "primary");
-  const addNote = iconButton("Highlight and add note", "M5 4h14v11l-5 5H5zM14 20v-5h5M8 8h8m-8 4h5", () => {
+  const save = iconButton("표시", "m5 12 4 4 10-10", () => saveSelection(false), "primary");
+  const addNote = iconButton("표시하고 메모 쓰기", "M5 4h14v11l-5 5H5zM14 20v-5h5M8 8h8m-8 4h5", () => {
     if (editing) {
       const { id } = editing;
       dismissSelection();
       showCard(id, true);
     } else saveSelection(true);
   });
-  const remove = iconButton("Delete highlight", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7", () => editHighlight("remove"), "remove");
+  const remove = iconButton("표시 삭제", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7", () => editHighlight("remove"), "remove");
+  save.append("표시");
+  addNote.append("메모");
   remove.hidden = true;
   const saveError = el("span", "save-error");
   saveError.setAttribute("role", "status");
@@ -166,16 +163,29 @@
   let selectionTimer;
   let powerPending = false;
 
-  const observer = new MutationObserver(() => {
+  let cachedIndex;
+  function invalidate() {
+    cachedIndex = null;
     if (!refreshTimer) refreshTimer = setTimeout(() => { refreshTimer = null; refresh(); }, 180);
+  }
+  function pageChanged(records) {
+    if (records.some(({ target }) => target !== shadow)) invalidate();
+  }
+  const observer = new MutationObserver(pageChanged);
+  function pageIndex() {
+    // A write can run before the observer's microtask.
+    pageChanged(observer.takeRecords());
+    return cachedIndex ??= A.index();
+  }
+  observer.observe(document.documentElement, {
+    childList: true, subtree: true, characterData: true, attributes: true,
+    attributeFilter: ["hidden", "class", "style", "data-theme", "contenteditable", "role", "aria-label", "alt", "alttext", "open", "encoding"]
   });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style"] });
   const resize = new ResizeObserver(schedule);
   resize.observe(document.body);
 
   document.fonts.ready.then(schedule);
-  addEventListener("resize", schedule);
+  addEventListener("resize", () => { invalidate(); schedule(); });
   addEventListener("scroll", schedule, true);
   addEventListener("popstate", refresh);
   document.addEventListener("visibilitychange", syncDock);
@@ -223,7 +233,7 @@
       await write("scope", { scope: target, url: source, enabled: !scopeEnabled(target), inheritPage: target === "domain" });
       if (url === source && !penMenu.hidden) setMenu(false, fromMenu);
     } catch (error) {
-      console.warn("HiBulb could not change the pen state", error);
+      console.warn("사족 · 형광펜 상태를 변경하지 못했습니다.", error);
     } finally {
       powerPending = false;
     }
@@ -231,13 +241,12 @@
 
   function syncScope() {
     const on = scopeEnabled(scope);
-    bulb.ariaPressed = String(enabled);
-    penState.textContent = enabled ? "Pen on" : "Pen off";
-    bulb.title = enabled ? "Turn pen off for this page" : "Turn pen on for this page";
-    penPower.textContent = on ? "Turn pen off" : "Turn pen on";
-    penPower.ariaLabel = penPower.textContent + (scope === "domain" ? " for this domain" : " for this page");
+    pen.ariaPressed = String(enabled);
+    pen.title = enabled ? "이 페이지에서 형광펜 끄기" : "이 페이지에서 형광펜 켜기";
+    penPower.textContent = on ? "형광펜 끄기" : "형광펜 켜기";
+    penPower.ariaLabel = penPower.textContent + (scope === "domain" ? " · 사이트 전체" : " · 이 페이지");
     scopeHint.hidden = scope !== "domain" || on === enabled;
-    scopeHint.textContent = scopeHint.hidden ? "" : enabled ? "This page is currently on." : "This page is currently off.";
+    scopeHint.textContent = scopeHint.hidden ? "" : enabled ? "이 페이지에서는 켜져 있습니다." : "이 페이지에서는 꺼져 있습니다.";
     for (const radio of scopeChoices) radio.checked = radio.value === scope;
     schedule();
   }
@@ -248,15 +257,23 @@
     try {
       await browser.storage.local.set({ [articleKey(url)]: snapshot });
     } catch (error) {
-      console.warn("HiBulb could not save the article", error);
+      console.warn("사족 · 본문을 저장하지 못했습니다.", error);
     }
   }
 
   function findArticle() {
     const candidates = [...document.querySelectorAll("main article, article, d-article, [role='main'], main")]
       .filter((node) => node.clientWidth > 200 && node.clientHeight > 120);
-    const score = (node) => [...node.querySelectorAll("p")].reduce((total, p) => total + p.textContent.length, 0);
-    return candidates.reduce((best, node) => !best || score(node) > score(best) ? node : best, null);
+    if (candidates.length < 2) return candidates[0] ?? null;
+    let best, longest = -1;
+    for (const node of candidates) {
+      const length = [...node.querySelectorAll("p")].reduce((total, p) => total + p.textContent.length, 0);
+      if (length > longest) {
+        best = node;
+        longest = length;
+      }
+    }
+    return best;
   }
 
   function syncTheme() {
@@ -268,16 +285,17 @@
   }
 
   function refresh() {
+    if (!document.body) return;
     syncTheme();
     const current = page();
     if (current !== url) {
+      cachedIndex = null;
       for (const note of notes.values()) dropNote(note);
       dismissSelection();
       corner.reset();
       scopeInitialized = false;
       url = current;
     }
-    syncDock();
     const nextArticle = findArticle();
     if (nextArticle !== article) {
       if (article) resize.unobserve(article);
@@ -286,6 +304,7 @@
     }
     const effective = S.resolve(data.prefs, url);
     enabled = effective.enabled;
+    syncDock();
     if (!scopeInitialized) {
       scope = effective.scope === "domain" ? "domain" : "page";
       scopeInitialized = true;
@@ -302,11 +321,11 @@
       requestIdleCallback(async () => {
         const storageKey = articleKey(source);
         if ((await browser.storage.local.get(storageKey))[storageKey] || url !== source) return;
-        await saveArticle(A.index());
+        await saveArticle(pageIndex());
       }, { timeout: 2500 });
     }
     const items = enabled ? saved : [];
-    const index = items.length ? A.index() : null;
+    const index = items.length ? pageIndex() : null;
     geometry = items.flatMap((item) => {
       const offset = A.locate(item, index);
       return offset ? [{ item, ...A.geometry(offset, index), pin: null, rects: [] }] : [];
@@ -323,8 +342,8 @@
       const pin = button(entry.item.note ? "▤" : "+", () => showCard(entry.item.id, false), "pin");
       pin.hidden = true;
       pin.dataset.pin = entry.item.id;
-      pin.title = entry.item.note ? "Open margin note" : "Add margin note";
-      pin.ariaLabel = pin.title + " for " + (entry.item.quote || entry.item.exact).slice(0, 100);
+      pin.title = entry.item.note ? "메모 열기" : "메모 쓰기";
+      pin.ariaLabel = pin.title + " · " + (entry.item.quote || entry.item.exact).slice(0, 100);
       pin.style.setProperty("--tint", colors[colorIndex(entry.item.color)][1]);
       pin.ariaExpanded = String(entry.item.folded === false);
       entry.pin = pin;
@@ -370,7 +389,7 @@
       scroller.scrollWidth <= width + 1 &&
       !["hidden", "clip"].includes(viewportOverflow);
     document.documentElement.toggleAttribute("data-pastel-scrollbar", replaceScrollbar);
-    marks.replaceChildren();
+    const nextMarks = document.createDocumentFragment();
     const visible = [];
     const marginRight = bounds && width - bounds.right >= 46;
     const marginLeft = bounds && bounds.left >= 46;
@@ -388,16 +407,19 @@
         const mark = el("div", "equation");
         mark.style.cssText = "width:" + rect.width + "px;height:" + rect.height + "px;background:" + colors[colorIndex(entry.item.color)][1];
         place(mark, rect.left, rect.top);
-        marks.append(mark);
+        nextMarks.append(mark);
       }
       const visibleAnchor = entry.rects.reduce((first, rect) => !first || rect.top < first.top ? rect : first, null);
-      entry.pin.hidden = !visibleAnchor;
+      entry.visible = Boolean(visibleAnchor);
       if (visibleAnchor) visible.push({ entry, anchor: visibleAnchor });
     }
+    marks.replaceChildren(nextMarks);
+    for (const entry of geometry) entry.pin.hidden = !entry.visible;
     scrollUI.update(replaceScrollbar, documentHeight, height, geometry);
     const positioned = geometry.filter((entry) => entry.anchorTop !== null && notes.has(entry.item.id))
       .sort((a, b) => Number(Boolean(b.item.placement)) - Number(Boolean(a.item.placement)) || a.anchorTop - b.anchorTop);
     const occupied = [];
+    const origin = positioned.length && stickyLayer.getBoundingClientRect();
     for (const entry of positioned) {
       const note = notes.get(entry.item.id);
       if (note.busy) continue;
@@ -423,7 +445,7 @@
           target = { x, y: candidate.y, w, h };
         }
       }
-      const placed = placeNote(note, target, false);
+      const placed = placeNote(note, target, false, origin);
       occupied.push(new DOMRect(placed.x, placed.y, placed.w, placed.h));
     }
     const openNotes = [...notes.values()].filter(({ card }) => {
@@ -459,12 +481,13 @@
     const obstacles = [...dockBounds, ...openNotes.map(({ card }) => card.getBoundingClientRect())];
     if (!tray.hidden) obstacles.push(tray.getBoundingClientRect());
     if (!track.hidden) obstacles.push(track.getBoundingClientRect());
-    if (!penMenu.hidden) obstacles.push(penMenu.getBoundingClientRect());
     visible.sort((a, b) => a.anchor.top - b.anchor.top);
     const rail = marginRight ? Math.min(bounds.right + 10, width - 54) : marginLeft ? bounds.left - 30 : width - 54;
-    for (const { entry, anchor } of visible) {
-      const w = entry.pin.offsetWidth;
-      const h = entry.pin.offsetHeight;
+    for (const pin of visible) {
+      pin.w = pin.entry.pin.offsetWidth;
+      pin.h = pin.entry.pin.offsetHeight;
+    }
+    for (const { entry, anchor, w, h } of visible) {
       let spot;
       for (const x of [Math.max(8, rail), rail > width / 2 ? 8 : width - w - 8]) {
         const candidate = new DOMRect(x, Math.max(8, anchor.top), w, h);
@@ -500,7 +523,7 @@
     editing = null;
     save.hidden = false;
     remove.hidden = true;
-    addNote.title = addNote.ariaLabel = "Highlight and add note";
+    addNote.title = addNote.ariaLabel = "표시하고 메모 쓰기";
     tray.hidden = true;
     if (!palette.hidden) setPalette(false);
   }
@@ -538,7 +561,7 @@
     editing = null;
     save.hidden = false;
     remove.hidden = true;
-    addNote.title = addNote.ariaLabel = "Highlight and add note";
+    addNote.title = addNote.ariaLabel = "표시하고 메모 쓰기";
     saveError.textContent = "";
     syncPalette();
     schedule();
@@ -610,7 +633,7 @@
     color = colorIndex(entry.item.color);
     save.hidden = true;
     remove.hidden = false;
-    addNote.title = addNote.ariaLabel = entry.item.note ? "Open sticky note" : "Add sticky note";
+    addNote.title = addNote.ariaLabel = entry.item.note ? "메모 열기" : "메모 쓰기";
     saveError.textContent = "";
     syncPalette();
     schedule();
@@ -623,7 +646,7 @@
     if (action === "remove") {
       await notes.get(id)?.flush();
       const note = notes.get(id)?.editor.value ?? item?.note;
-      if (typeof note === "string" && note.trim() && !confirm("Delete this highlight and its attached note?")) return;
+      if (typeof note === "string" && note.trim() && !confirm("표시와 메모를 함께 지울까요?")) return;
     }
     busy = true;
     try {
@@ -632,7 +655,7 @@
       refresh();
     } catch (error) {
       console.warn(error);
-      saveError.textContent = "Could not update highlight.";
+      saveError.textContent = "표시를 변경하지 못했습니다.";
     } finally {
       busy = false;
     }
@@ -653,13 +676,13 @@
   function saveSelection(withNote) {
     commit(withNote).catch((error) => {
       console.warn(error);
-      saveError.textContent = "Could not save.";
+      saveError.textContent = "저장하지 못했습니다.";
     });
   }
 
   async function commit(withNote) {
     if (!range || !enabled || busy) return;
-    const currentIndex = A.index();
+    const currentIndex = pageIndex();
     const offsets = A.selected(range, currentIndex);
     if (!offsets) return dismissSelection();
     const { start, end } = offsets;
@@ -677,11 +700,13 @@
     try {
       data = read(await write("add", item));
       if (!data.items.some((entry) => entry.id === item.id)) throw new Error("Highlight was not stored");
-      await saveArticle(currentIndex);
+      if (item.url !== page()) return refresh();
+      const snapshot = saveArticle(pageIndex());
       getSelection()?.removeAllRanges();
       dismissSelection();
       refresh();
       if (withNote) await showCard(item.id, true);
+      await snapshot;
     } finally {
       busy = false;
     }
@@ -725,11 +750,10 @@
     stickyLayer.append(note.card);
   }
 
-  function placeNote(note, rect, keepInView = true) {
+  function placeNote(note, rect, keepInView = true, origin = stickyLayer.getBoundingClientRect()) {
     const next = PastelSticky.constrain(rect, document.documentElement.clientWidth, innerHeight);
     if (!keepInView) next.y = rect.y;
     // Convert the viewport geometry to the layer's document coordinates.
-    const origin = stickyLayer.getBoundingClientRect();
     PastelSticky.place(note.card, { ...next, x: next.x - origin.left, y: next.y - origin.top });
     return next;
   }
@@ -744,7 +768,7 @@
   async function foldNote(note) {
     const id = note.item.id;
     geometry.find((entry) => entry.item.id === id)?.pin.focus({ preventScroll: true });
-    await note.flush();
+    if (await note.flush() === false) return;
     await write("fold", true, id);
   }
 

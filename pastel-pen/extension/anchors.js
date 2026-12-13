@@ -16,12 +16,14 @@
   function index() {
     const parts = [];
     let text = "";
+    let lastAtom;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
+        // Reject direct children of the last accepted atom, pruning its entire subtree.
+        if (node.parentNode === lastAtom) return NodeFilter.FILTER_REJECT;
         if (node.nodeType === Node.TEXT_NODE) {
-          return node.length && !node.parentElement.closest(atomic) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+          return node.length ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
         }
-        if (node.parentElement.closest(atomic)) return NodeFilter.FILTER_REJECT;
         if (node.matches(omit) || getComputedStyle(node).display === "none") return NodeFilter.FILTER_REJECT;
         if (node.matches(atomic)) return NodeFilter.FILTER_ACCEPT;
         return NodeFilter.FILTER_SKIP;
@@ -29,6 +31,7 @@
     });
     for (let node; (node = walker.nextNode());) {
       const atomic = node.nodeType === Node.ELEMENT_NODE;
+      if (atomic) lastAtom = node;
       const value = atomic ? '\ufffc' + formula(node) + '\ufffc' : node.data;
       parts.push({ node, atomic, start: text.length, end: text.length + value.length });
       text += value;
@@ -53,11 +56,25 @@
     }
   }
 
+  function lowerBound(parts, before) {
+    let lo = 0, hi = parts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (before(parts[mid])) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
   function selected(range, { parts }) {
     let start = null;
     let end = null;
-    for (const part of parts) {
+    const from = lowerBound(parts, ({ node, atomic }) =>
+      range.comparePoint(node, atomic ? node.childNodes.length : node.length) < 0);
+    for (let i = from; i < parts.length; i++) {
+      const part = parts[i];
       const { node, atomic } = part;
+      if (range.comparePoint(node, 0) > 0) break;
       if (!range.intersectsNode(node)) continue;
       const first = part.start + (!atomic && node === range.startContainer ? range.startOffset : 0);
       const last = !atomic && node === range.endContainer ? part.start + range.endOffset : part.end;
@@ -72,17 +89,22 @@
     if (text.slice(item.start, item.end) === item.exact &&
         text.slice(Math.max(0, item.start - 80), item.start) === item.prefix &&
         text.slice(item.end, item.end + 80) === item.suffix) return item;
-    const hits = [];
+    if (!item.exact) return null;
+    let best = null, tied = false;
     for (let i = text.indexOf(item.exact); i !== -1; i = text.indexOf(item.exact, i + 1)) {
       const end = i + item.exact.length;
       const score = Number(clean(text.slice(Math.max(0, i - 80), i)) === item.prefix ||
         text.slice(Math.max(0, i - 80), i) === item.prefix) +
         Number(clean(text.slice(end, end + 80)) === item.suffix || text.slice(end, end + 80) === item.suffix);
-      hits.push({ start: i, end, score });
+      if (!best || score > best.score) {
+        best = { start: i, end, score };
+        tied = false;
+      } else if (score === best.score) {
+        if (score === 2) return null;
+        tied = true;
+      }
     }
-    hits.sort((a, b) => b.score - a.score);
-    if (hits.length === 1 || (hits.length > 1 && hits[0].score > hits[1].score)) return hits[0];
-    return null;
+    return tied ? null : best;
   }
 
   function geometry({ start, end }, { parts }) {
@@ -90,9 +112,9 @@
     const ranges = [];
     let run = null;
     // Split runs at equations so CSS Highlights never paints hidden math internals.
-    for (const part of parts) {
+    for (let i = lowerBound(parts, (part) => part.end <= start); i < parts.length; i++) {
+      const part = parts[i];
       if (part.start >= end) break;
-      if (part.end <= start) continue;
       if (part.atomic) {
         formulas.push(part.node);
         run = null;
@@ -148,9 +170,9 @@
     const { parts } = index;
     const blocks = [];
     let current;
-    for (const part of parts) {
+    for (let i = lowerBound(parts, (part) => part.end <= start - 650); i < parts.length; i++) {
+      const part = parts[i];
       if (part.start >= end + 650) break;
-      if (part.end <= start - 650) continue;
       const parent = part.atomic ? part.node : part.node.parentElement;
       const block = parent.closest("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,figcaption,td,div,section,article");
       const value = part.atomic ? formula(part.node) : part.node.data;

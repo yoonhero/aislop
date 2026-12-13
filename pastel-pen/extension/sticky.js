@@ -4,45 +4,57 @@
 
   function create({ item, save, collapse, layout }) {
     const card = el("section", "sticky");
-    card.ariaLabel = "Sticky note";
+    card.ariaLabel = "구절 메모";
     const grip = el("button", "sticky-grip", "⠿");
     grip.type = "button";
-    grip.ariaLabel = "Move sticky note";
-    grip.title = "Drag to move. Arrow keys also move the note.";
+    grip.ariaLabel = "메모 이동";
+    grip.title = "끌거나 방향키로 이동";
     const fold = el("button", "sticky-fold", "−");
     fold.type = "button";
-    fold.ariaLabel = "Collapse sticky note";
+    fold.ariaLabel = "메모 접기";
     fold.onclick = collapse;
     const head = el("header", "sticky-head");
-    head.append(grip, fold);
+    if (layout) head.append(grip);
+
 
     const editor = el("textarea", "sticky-editor");
-    editor.ariaLabel = "Sticky note text";
-    editor.placeholder = "Write a note… Markdown and $math$ supported.";
+    editor.ariaLabel = "메모 내용";
+    editor.placeholder = "메모 쓰기…";
     editor.maxLength = 4000;
     const status = el("span", "sticky-status");
     status.setAttribute("role", "status");
-    card.append(head, editor, status);
+    head.append(status, fold);
+    card.append(head, editor);
     const preview = PastelNotePreview.attach(card, editor);
 
     let draft;
+    let pending;
     let timer;
     let busy = false;
     function flush() {
       clearTimeout(timer);
-      if (draft === undefined) return;
+      if (draft === undefined) return pending;
       const value = draft;
       draft = undefined;
-      return save("note", value).then(() => {
-        if (draft === undefined) status.textContent = "Saved";
+      const request = save("note", value).then(() => {
+        if (pending !== request) return false;
+        pending = undefined;
+        if (draft === undefined) status.textContent = "저장됨";
+        return draft === undefined;
       }, () => {
-        draft ??= value;
-        status.textContent = "Save failed";
+        if (pending !== request) return false;
+        pending = undefined;
+        if (draft !== undefined) return false;
+        draft = value;
+        status.textContent = "저장 실패";
+        return false;
       });
+      pending = request;
+      return request;
     }
     editor.oninput = () => {
       draft = editor.value;
-      status.textContent = "Saving…";
+      status.textContent = "저장 중…";
       clearTimeout(timer);
       timer = setTimeout(flush, 200);
     };
@@ -52,7 +64,7 @@
     };
     function update(next) {
       card.style.setProperty("--paper", colors[colorIndex(next.paper || next.color)][1]);
-      if (draft === undefined && !editor.matches(":focus")) {
+      if (!pending && draft === undefined && !editor.matches(":focus")) {
         editor.value = next.note || "";
         preview.refresh();
       }

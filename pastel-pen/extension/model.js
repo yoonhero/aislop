@@ -2,8 +2,8 @@
   const key = "pastelPen.highlights.v1";
   const articleKey = (url) => "pastelPen.article:" + url;
   const colors = [
-    ["Lemon", "#fff176"], ["Mint", "#b8f7d4"], ["Peach", "#ffc6a8"],
-    ["Rose", "#ffb7cf"], ["Sky", "#bfe4ff"], ["Lilac", "#d9c7ff"]
+    ["레몬", "#fff176"], ["민트", "#b8f7d4"], ["복숭아", "#ffc6a8"],
+    ["장미", "#ffb7cf"], ["하늘", "#bfe4ff"], ["라일락", "#d9c7ff"]
   ];
   function colorIndex(color) {
     return Math.max(0, colors.findIndex((entry) => entry[1] === color));

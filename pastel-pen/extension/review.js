@@ -1,6 +1,7 @@
 const { key, articleKey, read, colors, colorIndex, element: el } = PastelPen;
 const $ = (id) => document.getElementById(id);
 const reader = $("reader");
+reader.tabIndex = -1;
 const entries = $("entries");
 const search = $("search");
 const url = new URL(location.href);
@@ -14,6 +15,54 @@ let snapshotSource;
 let snapshotRevision = 0;
 let requested = active;
 const sections = new Map();
+const pairs = new WeakMap();
+const guide = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+const stroke = document.createElementNS(guide.namespaceURI, "path");
+guide.classList.add("join");
+guide.setAttribute("aria-hidden", "true");
+guide.append(stroke);
+let paired;
+const reflow = new ResizeObserver(trace);
+
+// Follow the baseline to the gutter, then turn the pen into the margin.
+function trace() {
+  if (!paired || !guide.clientWidth) return;
+  const { canvas, marks } = paired;
+  const box = guide.getBoundingClientRect();
+  const note = canvas.querySelector(".ref").getBoundingClientRect();
+  const start = marks[0].getClientRects()[0];
+  if (!start) return stroke.removeAttribute("d");
+  const x = start.right - box.left, y = start.bottom - box.top - 2;
+  const end = note.left - box.left - 6, top = note.top - box.top + note.height / 2;
+  const bend = end - 20;
+  if (x > bend) return stroke.removeAttribute("d");
+  stroke.setAttribute("d", `M${x} ${y} H${bend - 9}
+    C${bend + 12} ${y} ${end - 21} ${top} ${end} ${top}`);
+}
+
+function pair(section) {
+  if (section === paired) return;
+  if (paired) {
+    reflow.disconnect();
+    guide.remove();
+    for (const element of [paired.canvas, ...paired.marks]) element.classList.remove("paired");
+  }
+  paired = section;
+  if (!paired) return;
+  const { canvas, marks } = paired;
+  for (const element of [canvas, ...marks]) element.classList.add("paired");
+  const row = canvas.closest(".reader-row");
+  row.append(guide);
+  reflow.observe(row);
+  reflow.observe(canvas);
+  trace();
+}
+
+for (const event of ["pointerover", "focusin"]) reader.addEventListener(event, ({ target }) => {
+  pair(pairs.get(target.closest("mark,.reading-canvas")));
+});
+reader.addEventListener("pointerleave", () => pair());
+reader.addEventListener("focusout", event => { if (!reader.contains(event.relatedTarget)) pair(); });
 let listState;
 const write = (action, value, id) => browser.runtime.sendMessage({ type: "pastel-write", action, value, id });
 
@@ -49,15 +98,29 @@ function renderList(books) {
   const state = JSON.stringify([source, active, search.value, books.map((book) => [book.id, book.title, book.items.map(({ id }) => id)])]);
   if (state === listState) return;
   listState = state;
-  entries.replaceChildren(...books.map((book) => {
+  $("count").textContent = books.length;
+  entries.replaceChildren(...books.map((book, i) => {
     const group = el("details", "book");
     group.open = book.id === source;
-    const heading = el("summary", "entry", book.title || "Untitled article");
+    const heading = el("summary", "entry", book.title || "제목 없는 글");
+    heading.prepend(el("span", "folio", String(i + 1).padStart(2, "0")));
+    heading.onclick = event => {
+      if (book.id === source && !matchMedia("(max-width:680px)").matches) return;
+      event.preventDefault();
+      source = book.id;
+      active = book.items[0].id;
+      requested = null;
+      mobileOpen = true;
+      render();
+      reader.scrollTop = 0;
+      reader.focus({ preventScroll: true });
+    };
     group.append(heading);
     const list = el("ol", "contents");
     for (const item of book.items) {
       const link = button(label(item), () => select(book, item.id), "contents-link");
       link.title = label(item);
+      link.style.setProperty("--tint", colors[colorIndex(item.color)][1]);
       if (item.id === active) link.setAttribute("aria-current", "location");
       const row = el("li");
       row.append(link);
@@ -66,11 +129,12 @@ function renderList(books) {
     group.append(list);
     return group;
   }));
-  if (!books.length) entries.append(el("p", "empty-list", search.value ? "No matching articles." : "Saved articles will appear here."));
+  if (!books.length) entries.append(el("p", "empty-list", search.value ? "검색 결과가 없습니다." : "저장한 글이 여기에 모입니다."));
 }
 
 function select(book, id) {
   source = book.id;
+  document.body.classList.remove("focus");
   active = id;
   requested = id;
   mobileOpen = true;
@@ -107,14 +171,13 @@ function render() {
       });
     }
   }
+  if (!book) document.body.classList.remove("focus");
   const view = book ? JSON.stringify([book.id, book.items.map(({ id }) => id), snapshotRevision]) : "";
   if (current !== view || !reader.firstChild) {
+    pair();
     current = view;
     flush();
-    for (const section of sections.values()) {
-      section.observer?.disconnect();
-      section.note?.dispose();
-    }
+    for (const section of sections.values()) section.note?.dispose();
     sections.clear();
     reader.replaceChildren(book ? detail(book) : empty());
     reader.scrollTop = 0;
@@ -125,33 +188,76 @@ function render() {
 
 function empty() {
   const box = el("section", "empty-reader");
-  box.append(el("p", "eyebrow", "Your reading notebook"),
-    el("h1", "", search.value ? "No matching passages" : "Keep what stands out."),
-    el("p", "", "Turn on the pen on a page, select a passage, and save a highlight or attach a note."));
+  if (!search.value) {
+    const plate = el("img", "plate specimen");
+    plate.src = "icons/specimen.png";
+    plate.alt = "두 발로 걷는 뱀";
+    box.append(plate);
+  }
+  box.append(
+    el("h1", "", search.value ? "검색 결과가 없습니다" : "첫 주석을 남겨 보세요"),
+    el("p", "", search.value ? "제목이나 메모에 쓴 다른 단어로 찾아보세요." : "사족에서 형광펜을 켜고 문장을 선택하세요. ‘메모’를 누르면 원문과 주석이 이곳에 함께 저장됩니다."));
   return box;
 }
 
 function detail(book) {
   const article = el("article", "detail");
   const bar = el("div", "detail-bar");
-  bar.append(button("‹ Notebooks", () => {
+  bar.append(button("‹ 목차", () => {
+    document.body.classList.remove("focus");
+    syncFocus();
     mobileOpen = false;
     render();
     entries.querySelector(".book[open] summary")?.focus();
   }, "back"));
-  const link = el("a", "source", "Open original ↗");
+  const link = el("a", "source", "원문 ↗");
   link.href = book.id;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  bar.append(link);
-  article.append(bar, el("h1", "", book.title || "Untitled article"));
+  const tools = el("div", "tools");
+  function keepPlace(change) {
+    const y = bar.getBoundingClientRect().bottom + 12;
+    const anchor = reader.scrollTop && [...article.querySelectorAll(".reader-row")]
+      .find(row => row.getBoundingClientRect().bottom > y);
+    const top = anchor && anchor.getBoundingClientRect().top;
+    change();
+    if (anchor) reader.scrollTop += anchor.getBoundingClientRect().top - top;
+  }
+  const focus = button("집중 읽기", () => keepPlace(() => {
+    document.body.classList.toggle("focus");
+    syncFocus();
+  }));
+  function syncFocus() {
+    const on = document.body.classList.contains("focus");
+    focus.textContent = on ? "메모 보기" : "집중 읽기";
+    focus.ariaPressed = String(on);
+  }
+  syncFocus();
+  const smaller = button("가−", () => keepPlace(() => resizeText(-1)));
+  const larger = button("가+", () => keepPlace(() => resizeText(1)));
+  smaller.ariaLabel = "글자 작게";
+  larger.ariaLabel = "글자 크게";
+  function resizeText(step) {
+    const size = Math.max(16, Math.min(28, (Number(localStorage.getItem("typeSize")) || 20) + step));
+    document.body.style.setProperty("--type", size + "px");
+    smaller.disabled = size === 16;
+    larger.disabled = size === 28;
+    if (step) localStorage.setItem("typeSize", size);
+  }
+  resizeText(0);
+  tools.append(smaller, larger, focus, ZoteroPanel.control(book, flush));
+  bar.append(link, tools);
+  const meta = el("div", "eyebrow imprint");
+  meta.append(el("span", "", new URL(book.id).hostname || "로컬 파일"),
+    el("span", "", "표시한 구절 " + book.items.length + "개"));
+  article.append(bar, meta, el("h1", "", book.title || "제목 없는 글"));
   const flow = el("div", "reader-flow");
   if (snapshot === undefined) {
-    flow.append(el("p", "reader-hint", "Loading saved article…"));
+    flow.append(el("p", "reader-hint", "글을 불러오는 중…"));
   } else if (Array.isArray(snapshot?.blocks) && snapshot.blocks.length && typeof snapshot.text === "string") {
     renderArticle(flow, book);
   } else {
-    flow.append(el("p", "reader-hint", "Saved excerpts. Open the original and use its Notebook button to capture the full text."));
+    flow.append(el("p", "reader-hint", "발췌만 저장된 글입니다. 원문에서 사족 서재 버튼을 누르면 본문도 저장됩니다."));
     for (const item of book.items) {
       const row = el("section", "reader-row");
       const excerpt = preview(item);
@@ -161,6 +267,10 @@ function detail(book) {
       attachAnnotations(row, [{ item, heading: excerpt, marks: [...excerpt.querySelectorAll("mark")] }]);
       flow.append(row);
     }
+  }
+  for (const section of sections.values()) {
+    pairs.set(section.canvas, section);
+    for (const mark of section.marks) pairs.set(mark, section);
   }
   article.append(flow);
   return article;
@@ -225,7 +335,7 @@ function renderArticle(flow, book) {
     flow.append(row);
   }
   const missing = book.items.filter((item) => !sections.has(item.id));
-  if (missing.length) flow.append(el("p", "reader-hint", "Highlights outside the captured article"));
+  if (missing.length) flow.append(el("p", "reader-hint", "본문 밖에서 표시한 구절"));
   for (const item of missing) {
     const row = el("section", "reader-row");
     const excerpt = preview(item);
@@ -240,15 +350,19 @@ function renderArticle(flow, book) {
 function attachAnnotations(row, annotations) {
   if (!annotations.length) return;
   const aside = el("aside", "reader-notes");
-  aside.ariaLabel = "Notes for this passage";
+  aside.ariaLabel = "이 구절의 메모";
   for (const { item, heading, marks } of annotations) {
     const canvas = el("div", "reading-canvas");
     const section = { heading, canvas, marks };
+    const number = String(sections.size + 1).padStart(2, "0");
+    const ref = button(number, () => reveal(item.id, true), "ref");
+    ref.ariaLabel = "구절로 이동 " + number;
+    canvas.append(ref);
     const options = el("details", "passage-options");
     const more = el("summary", "", "···");
-    more.title = more.ariaLabel = "Passage options";
-    options.append(more, button("Delete highlight and note", async () => {
-      if (!confirm("Delete this highlight and its note?")) return;
+    more.title = more.ariaLabel = "구절 메뉴";
+    options.append(more, button("표시와 메모 삭제", async () => {
+      if (!confirm("표시와 메모를 함께 지울까요?")) return;
       await section.note?.flush();
       await write("remove", undefined, item.id);
     }, "delete"));
@@ -263,24 +377,39 @@ function syncPassage(section, item) {
   if (!section) return;
   const { canvas } = section;
   for (const mark of section.marks) mark.style.setProperty("--tint", colors[colorIndex(item.color)][1]);
-  const folded = Boolean(item.notebookFolded || item.notebookFolded !== false && !item.note && item.folded !== false && !item.notebookPlacement);
+  // Decide once on opening the article so a save never folds a note mid-sentence.
+  const folded = item.notebookFolded ?? section.folded ??
+    (item.note ? item.note.length > 160 || String(item.note).split("\n").length > 5 : item.folded !== false);
   if (section.folded !== folded) {
     section.folded = folded;
-    section.observer?.disconnect();
+
     section.note?.flush();
     section.note?.dispose();
     section.note = null;
     canvas.className = "reading-canvas";
     canvas.querySelector(".sticky")?.remove();
     canvas.querySelector(".open-sticky")?.remove();
+    canvas.querySelector(".note-summary")?.remove();
     if (folded) {
-      canvas.append(button(item.note ? "▤ Open sticky note" : "+ Add sticky note", async () => {
+      canvas.append(button("", async () => {
         data = read(await write("notebookFolded", false, item.id));
         render();
-        section.note?.edit();
+        if (!section.note?.editor.value) section.note?.edit();
+        else section.note?.card.querySelector(".sticky-fold").focus({ preventScroll: true });
       }, "open-sticky"));
-    } else mountSticky(section, item);
-  } else if (section.note) {
+    } else return mountSticky(section, item);
+  }
+  if (folded) {
+    const open = canvas.querySelector(".open-sticky");
+    open.textContent = item.note ? "펼치기" : "+ 메모";
+    let summary = canvas.querySelector(".note-summary");
+    if (!item.note) return summary?.remove();
+    if (!summary) {
+      summary = button("", () => open.click(), "note-summary");
+      canvas.append(summary);
+    }
+    summary.textContent = item.note;
+  } else {
     section.note.item = item;
     section.note.update(item);
   }
@@ -288,52 +417,24 @@ function syncPassage(section, item) {
 
 function mountSticky(section, item) {
   const { canvas } = section;
-  canvas.classList.add("with-sticky");
+
   const note = PastelSticky.create({
     item,
     save: (action, value) => write(action, value, item.id),
     collapse: async () => {
-      await note.flush();
+      if (await note.flush() === false) return;
       data = read(await write("notebookFolded", true, item.id));
       render();
       canvas.querySelector(".open-sticky")?.focus({ preventScroll: true });
     },
-    layout(rect, dx, dy, persist) {
-      if (!rect) return position();
-      const bounds = canvas.getBoundingClientRect();
-      const placement = position({ x: rect.x - bounds.x + dx, y: rect.y - bounds.y + dy, w: rect.width, h: rect.height });
-      if (persist) {
-        note.item = { ...note.item, notebookPlacement: placement };
-        write("notebookPlacement", placement, item.id);
-      }
-    }
   });
-  note.item = item;
   section.note = note;
   canvas.append(note.card);
-  function position(placement) {
-    const width = canvas.clientWidth;
-    const roomy = width >= 740;
-    canvas.classList.toggle("roomy", roomy);
-    const height = canvas.clientHeight;
-    if (!width || !height) return;
-    const base = placement || note.item.notebookPlacement || {
-      x: roomy ? width - 372 : 12,
-      y: 12,
-      w: Math.min(360, width - 24),
-      h: 244
-    };
-    const next = PastelSticky.constrain(base, width, height);
-    PastelSticky.place(note.card, next);
-    return next;
-  }
-  section.observer = new ResizeObserver(() => { if (!note.busy) position(); });
-  section.observer.observe(canvas);
 }
 
 function preview(item) {
   const frame = el("section", "preview");
-  frame.ariaLabel = "Source passage";
+  frame.ariaLabel = "원문 발췌";
   const body = el("div", "passage");
   const blocks = Array.isArray(item.context) && item.context.length ? item.context :
     [[{ text: item.prefix, marked: false }, { text: item.quote || item.exact, marked: true }, { text: item.suffix, marked: false }]];
@@ -377,14 +478,14 @@ search.oninput = () => {
 addEventListener("pagehide", flush);
 $("exportBtn").onclick = async () => {
   await flush();
-  const stored = await browser.storage.local.get(null);
-  const payload = read(stored[key]);
+  const payload = read((await browser.storage.local.get(key))[key]);
+  const stored = await browser.storage.local.get([...new Set(payload.items.map(item => articleKey(PastelPenScope.cleanPage(item.url))))]);
   payload.articles = Object.fromEntries([...new Set(payload.items.map((item) => PastelPenScope.cleanPage(item.url)))]
     .filter((page) => stored[articleKey(page)]).map((page) => [page, stored[articleKey(page)]]));
   const objectURL = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
   const a = el("a");
   a.href = objectURL;
-  a.download = "pastel-pen-notebook.json";
+  a.download = "sajok.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
 };
@@ -396,7 +497,7 @@ $("importFile").onchange = async (event) => {
     const text = await file.text();
     const value = file.name.endsWith(".jsonl") ? text.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line)) : JSON.parse(text);
     const incoming = read(Array.isArray(value) ? { items: value } : value);
-    if (!incoming.items.length) throw new Error("No valid highlights");
+    if (!incoming.items.length) throw new Error("가져올 구절이 없습니다.");
     await flush();
     await write("import", incoming);
     const snapshots = Object.fromEntries(Object.entries(value?.articles || {})
@@ -404,7 +505,7 @@ $("importFile").onchange = async (event) => {
         typeof article?.text === "string" && Array.isArray(article.blocks))
       .map(([page, article]) => [articleKey(page), article]));
     if (Object.keys(snapshots).length) await browser.storage.local.set(snapshots);
-    $("notice").textContent = "Imported " + incoming.items.length + " highlights.";
+    $("notice").textContent = "구절 " + incoming.items.length + "개를 가져왔습니다.";
   } catch (error) {
     $("notice").textContent = error.message;
   } finally {

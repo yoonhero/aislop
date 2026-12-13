@@ -1,4 +1,4 @@
-name: Release HiBulb for Firefox
+name: Release 사족 for Firefox
 
 on:
   push:
@@ -82,7 +82,7 @@ jobs:
           python3 pastel-pen/prepare-update.py "release/$ASSET" release/updates.json
           if [[ "$UPDATE_RELEASE_EXISTS" != true ]]; then
             gh release create "$UPDATE_TAG" --target "$GITHUB_SHA" \
-              --title 'HiBulb Firefox updates' --notes 'Firefox automatic update channel.' \
+              --title '사족 Firefox updates' --notes 'Firefox automatic update channel.' \
               --latest=false "release/$ASSET" release/updates.json
           else
             if [[ "$XPI_EXISTS" != true ]]; then

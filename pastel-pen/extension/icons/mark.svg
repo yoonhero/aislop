@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 0 104 104" fill="#191a1b">
+  <title>사족</title>
+  <style>@media(prefers-color-scheme:dark){svg{fill:#f8f7f3}}</style>
+  <path fill-rule="evenodd" d="M3 78Q22 68 55 63C69 61 72 54 62 51L39 46C5 39 19 10 45 6C64 3 89 7 97 16Q101 22 96 23L73 25C67 24 61 18 56 17C42 12 29 25 44 29L69 35C99 42 91 70 62 72Q25 73 3 78ZM76 14a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0-7.6 0Z"/>
+  <path d="M40 69L52 70L30 87L36 101H31L19 86ZM52 69L65 68L73 94L86 99V101H65L62 86Z"/>
+</svg>

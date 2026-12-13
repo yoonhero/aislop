@@ -1,29 +1,24 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>HiBulb</title>
-  <link rel="icon" href="icons/hibulb.png">
-  <link rel="stylesheet" href="ui.css">
-</head>
+<html lang="ko">
+<meta charset="utf-8">
+<title>사족</title>
+<link rel="icon" href="icons/mark.svg">
+<link rel="stylesheet" href="ui.css">
 <body class="popup">
-  <header><strong class="popup-brand"><img src="icons/hibulb.png" alt="">HiBulb</strong><button id="review" type="button">Notebook</button></header>
-  <p id="pageLabel"></p>
-  <label class="eyebrow" for="scope">Apply to</label>
-  <select id="scope">
-    <option value="page">This page</option>
-    <option value="path">This path and below</option>
-    <option value="domain">This entire domain</option>
-  </select>
+  <header><strong class="popup-brand"><img src="icons/mark.svg" alt=""><img src="icons/sajok.svg" alt="사족"></strong><button id="review" type="button">서재 열기 ↗</button></header>
+  <div class="power"><p id="pageLabel"></p><button id="toggle" type="button" aria-label="형광펜" role="switch"></button></div>
+  <label class="scope-row">적용 범위<select id="scope">
+    <option value="page">이 페이지</option>
+    <option value="path">현재 경로와 하위 페이지</option>
+    <option value="domain">사이트 전체</option>
+  </select></label>
   <p id="scopeHint"></p>
-  <button id="toggle" class="page-toggle" type="button"></button>
-  <p id="cornerHint" hidden>Find the pen tools in the bottom-right corner of the page.</p>
-  <div class="eyebrow">Default colour</div>
-  <div id="colors" class="colors" aria-label="Default pen colour"></div>
-  <details><summary>Zotero sync</summary>
-    <label for="pair">Local pairing code</label>
-    <input id="pair" type="password" autocomplete="off" placeholder="From Zotero → Settings → HiBulb">
-    <button id="connect" type="button">Connect</button>
+  <div class="colors" id="colors" role="group" aria-label="형광펜 색상"></div>
+  <details class="sync">
+    <summary>Zotero 자동 동기화</summary>
+    <label for="pair">Zotero 설정의 HiBulb 연결 코드</label>
+    <input id="pair" type="password" autocomplete="off">
+    <button id="connect" type="button">연결</button>
     <output id="syncStatus" aria-live="polite"></output>
   </details>
   <script src="scope.js"></script>

@@ -7,10 +7,10 @@
     dock.inert = true;
     const trigger = el("button", "corner-toggle");
     trigger.type = "button";
-    trigger.ariaLabel = trigger.title = "HiBulb tools";
+    trigger.ariaLabel = trigger.title = "사족 도구";
     trigger.ariaExpanded = "false";
     trigger.setAttribute("aria-controls", dock.id);
-    trigger.append(el("span", "", "HiBulb"));
+    trigger.append(el("span", "", "사족"));
     element.append(trigger, dock);
 
     let timer;

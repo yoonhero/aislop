@@ -9,15 +9,15 @@
     input.min = 0;
     input.step = "any";
     input.setAttribute("role", "scrollbar");
-    input.ariaLabel = "Scroll page";
+    input.ariaLabel = "페이지 스크롤";
     input.ariaOrientation = "vertical";
     input.ariaControlsElements = [document.scrollingElement];
     const markers = el("nav", "highlight-markers");
-    markers.ariaLabel = "Highlight locations";
+    markers.ariaLabel = "표시한 위치";
     const choices = el("div", "marker-choices");
     choices.hidden = true;
     choices.setAttribute("role", "group");
-    choices.ariaLabel = "Highlights at this position";
+    choices.ariaLabel = "이 위치에 표시한 구절";
     rail.append(input, markers, choices);
 
     const scroll = (top) => scrollTo({ top, behavior: "instant" });
@@ -86,8 +86,8 @@
           marker.style.top = top + "px";
           marker.style.height = bottom - top + "px";
           marker.title = marker.ariaLabel = spans.length === 1
-            ? "Jump to highlight: " + label(spans[0].entry)
-            : spans.length + " nearby highlights";
+            ? "표시한 구절로 이동 · " + label(spans[0].entry)
+            : spans.length + "개의 인접한 구절";
           if (spans.length > 1) marker.ariaExpanded = "false";
           for (const { entry, start, end } of spans) {
             const line = el("span", "marker-line");

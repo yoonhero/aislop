@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "name": "HiBulb",
-  "version": "0.8.16",
-  "description": "A local reading pen with equation highlights, margin notes, and a contextual notebook.",
+  "name": "사족",
+  "version": "0.9.0",
+  "description": "글과 수식을 표시하고, 메모를 원문과 함께 읽고, Zotero 문헌에 저장하세요.",
   "author": "ysh",
   "homepage_url": "https://github.com/yoonhero/aislop/tree/main/pastel-pen",
   "permissions": [
@@ -14,9 +14,9 @@
     "unlimitedStorage"
   ],
   "browser_action": {
-    "default_title": "HiBulb",
+    "default_title": "사족",
     "default_popup": "popup.html",
-    "default_icon": "icons/hibulb.png"
+    "default_icon": "icons/mark.svg"
   },
   "background": {
     "scripts": [
@@ -31,8 +31,8 @@
     "open_in_tab": true
   },
   "icons": {
-    "48": "icons/hibulb.png",
-    "96": "icons/hibulb.png"
+    "48": "icons/mark.svg",
+    "96": "icons/mark.svg"
   },
   "content_scripts": [
     {
@@ -68,6 +68,7 @@
     }
   },
   "web_accessible_resources": [
+    "icons/mark.svg",
     "overlay.css",
     "sticky.css",
     "vendor/markdown.mjs",
